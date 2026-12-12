@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.*;import org.springframework.jdbc
  var route=authorize(authorization,apiKey);boolean messages=request.getRequestURI().endsWith("/messages");if(body.length>4*1024*1024)throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
  if(requestKey!=null&&!requestKey.matches("[A-Za-z0-9_.:-]{1,128}"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid Idempotency-Key");
  ModelProviders.Resolved connection;String model;try{var input=json.readTree(body);if(!input.hasNonNull("model")||!input.get("model").isTextual())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Model ID required");model=input.get("model").asText();connection=providers.resolve(route.org(),model,messages?"anthropic-messages":"openai-completions");}catch(ResponseStatusException e){throw e;}catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid JSON request");}
- var caller=usage.caller(route.org(),memberHeader,projectHeader);usage.enforce(route.org(),caller,null);
+ var caller=usage.caller(route.org(),memberHeader,projectHeader);usage.enforce(route.org(),caller);
  if(requestKey!=null&&db.queryForList("select id from model_gateway_usage where organization_id=? and request_key=?",String.class,route.org(),requestKey).size()>0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Request key was already billed");
 
  if(!messages) {

@@ -99,17 +99,17 @@ class ModelUsageTest {
                 json.valueToTree(Map.of("total_tokens", 40)));
         usage.replace(actor, List.of(new ModelUsage.Quota("PROJECT", project, 30L, 100L, 0)));
         var rejected = assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> usage.enforce(org, caller, actor));
+                () -> usage.enforce(org, caller));
         assertEquals(429, rejected.getStatusCode().value());
         assertEquals("Token budget exhausted", rejected.getReason());
         assertTrue(db.queryForObject("select count(*) from audit_events where action='model.quota.project.exceeded'", Integer.class) > 0);
 
         usage.replace(actor, List.of(new ModelUsage.Quota("MEMBER", member, null, 1L, 0)));
         assertEquals(429, assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> usage.enforce(org, usage.caller(org, member, project()), actor)).getStatusCode().value());
+                () -> usage.enforce(org, usage.caller(org, member, project()))).getStatusCode().value());
 
         usage.replace(actor, List.of());
-        assertDoesNotThrow(() -> usage.enforce(org, caller, actor));
+        assertDoesNotThrow(() -> usage.enforce(org, caller));
     }
 
     @Test

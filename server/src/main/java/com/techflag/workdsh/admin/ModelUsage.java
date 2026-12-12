@@ -70,8 +70,14 @@ public class ModelUsage {
         return new Caller(rows.get(0), project == null || project.isBlank() ? "unattributed" : project);
     }
 
-    /** Refuses the call before it reaches the supplier when a quota is already exhausted. */
-    public void enforce(String organizationId, Caller caller, AuthService.Actor auditActor) {
+    /** Actor recorded for a refusal that arrives on the gateway key instead of an admin session. */
+    static AuthService.Actor gatewayActor(String organizationId, Caller caller) {
+        return new AuthService.Actor(caller.memberId() == null ? "model-gateway" : caller.memberId(), organizationId, "", "模型网关", "MEMBER", false);
+    }
+
+    /** Refuses the call before it reaches the supplier when a quota is already exhausted, and records it. */
+    public void enforce(String organizationId, Caller caller) {
+        var auditActor = gatewayActor(organizationId, caller);
         var quota = match(organizationId, caller);
         if (quota == null) return;
         long requests = requests(organizationId, quota);
@@ -80,11 +86,9 @@ public class ModelUsage {
         if (quota.requestLimit() != null && requests >= quota.requestLimit()) reason = "Request quota exhausted";
         else if (quota.tokenLimit() != null && tokens >= quota.tokenLimit()) reason = "Token budget exhausted";
         if (reason == null) return;
-        if (auditActor != null) {
-            // audit_events.target_id is a 36-character column; project names are free-form.
-            audit.audit(auditActor, quota.scope().equals("MEMBER") ? "model.quota.member.exceeded" : "model.quota.project.exceeded",
-                    UUID.nameUUIDFromBytes((organizationId + ":" + quota.scope() + ":" + quota.scopeId()).getBytes(StandardCharsets.UTF_8)).toString());
-        }
+        // audit_events.target_id is a 36-character column; project names are free-form.
+        audit.audit(auditActor, quota.scope().equals("MEMBER") ? "model.quota.member.exceeded" : "model.quota.project.exceeded",
+                UUID.nameUUIDFromBytes((organizationId + ":" + quota.scope() + ":" + quota.scopeId()).getBytes(StandardCharsets.UTF_8)).toString());
         throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, reason);
     }
 
