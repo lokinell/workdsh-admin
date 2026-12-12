@@ -23,10 +23,12 @@ public class DesktopDevices {
 
     private final JdbcTemplate db;
     private final AuthService auth;
+    private final AuditLog log;
 
-    public DesktopDevices(JdbcTemplate db, AuthService auth) {
+    public DesktopDevices(JdbcTemplate db, AuthService auth, AuditLog log) {
         this.db = db;
         this.auth = auth;
+        this.log = log;
     }
 
     public record Device(String memberId, String memberName, String deviceId, String name,
@@ -103,10 +105,8 @@ public class DesktopDevices {
     }
 
     private void audit(AuthService.Actor actor, String action, String key) {
-        // audit_events.target_id is a 36-character column; member:device keys are longer.
-        db.update("insert into audit_events(id,organization_id,actor_id,action,target_id,occurred_at) values (?,?,?,?,?,?)",
-                java.util.UUID.randomUUID().toString(), actor.organizationId(), actor.id(), action,
-                java.util.UUID.nameUUIDFromBytes((actor.organizationId() + ":" + key).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString(),
-                java.sql.Timestamp.from(java.time.Instant.now()));
+        // target_id is a 36-character column; member:device keys are longer.
+        log.record(actor, action, java.util.UUID.nameUUIDFromBytes(
+                (actor.organizationId() + ":" + key).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
     }
 }

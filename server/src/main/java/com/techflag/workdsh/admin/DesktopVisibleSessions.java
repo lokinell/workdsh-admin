@@ -27,8 +27,8 @@ public class DesktopVisibleSessions {
     public record Submission(int version,String deviceId,String sessionId,long revision,String requestId,List<Entry> entries) {}
     public record Receipt(int version,String sessionId,String deviceId,String clientSessionId,long revision,long nextRevision,long recordCount,boolean deleted) {}
     private record Stored(String device,String serverId,long revision,long count,long deletedAt) {}
-    private final JdbcTemplate db; private final AuthService auth; private final DatabaseDialect dialect; private final ObjectMapper json; private final DesktopDevices devices;
-    public DesktopVisibleSessions(JdbcTemplate db,AuthService auth,DatabaseDialect dialect,ObjectMapper json,DesktopDevices devices){this.db=db;this.auth=auth;this.dialect=dialect;this.json=json;this.devices=devices;}
+    private final JdbcTemplate db; private final AuthService auth; private final DatabaseDialect dialect; private final ObjectMapper json; private final DesktopDevices devices; private final DlpPolicies dlp;
+    public DesktopVisibleSessions(JdbcTemplate db,AuthService auth,DatabaseDialect dialect,ObjectMapper json,DesktopDevices devices,DlpPolicies dlp){this.db=db;this.auth=auth;this.dialect=dialect;this.json=json;this.devices=devices;this.dlp=dlp;}
     private static ResponseStatusException error(HttpStatus code,String reason){return new ResponseStatusException(code,reason);}
     private static void fields(JsonNode node,Set<String> expected){
         if(node==null||!node.isObject())throw error(HttpStatus.BAD_REQUEST,"Expected a visible-text object");
@@ -71,7 +71,9 @@ public class DesktopVisibleSessions {
     private static String digest(String value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}catch(Exception e){throw new IllegalStateException(e);}}
     @Transactional
     public Receipt ingest(String bearer,JsonNode input){
-        var a=mutationActor(bearer);var payload=parse(input);devices.require(a.organizationId(),a.id(),payload.deviceId());var s=find(a,payload.sessionId(),true);
+        var a=mutationActor(bearer);var payload=parse(input);
+        if(dlp.violation(a.organizationId(),payload.entries().stream().map(Entry::text).toList())!=null){dlp.refused(a,payload.sessionId(),payload.requestId());throw error(HttpStatus.BAD_REQUEST,"Visible text was refused by the organization data-loss policy");}
+        devices.require(a.organizationId(),a.id(),payload.deviceId());var s=find(a,payload.sessionId(),true);
         if(s==null){
             if(payload.revision()!=1)throw error(HttpStatus.CONFLICT,"Desktop revision must start at one");
             String serverId="desktop-body:"+digest(a.organizationId()+":"+a.id()+":"+payload.sessionId());

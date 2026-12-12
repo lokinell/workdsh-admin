@@ -1,6 +1,5 @@
 package com.techflag.workdsh.admin;
 
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -23,11 +22,13 @@ public class MemberController {
     private final JdbcTemplate db;
     private final AuthService auth;
     private final DesktopDevices devices;
+    private final AuditLog log;
 
-    public MemberController(JdbcTemplate db, AuthService auth, DesktopDevices devices) {
+    public MemberController(JdbcTemplate db, AuthService auth, DesktopDevices devices, AuditLog log) {
         this.db = db;
         this.auth = auth;
         this.devices = devices;
+        this.log = log;
     }
 
     public record Member(String id, String email, String displayName, String role, boolean active,
@@ -138,8 +139,6 @@ public class MemberController {
     }
 
     void audit(AuthService.Actor actor, String action, String targetId) {
-        db.update("insert into audit_events(id,organization_id,actor_id,action,target_id,occurred_at) values (?,?,?,?,?,?)",
-                UUID.randomUUID().toString(), actor.organizationId(), actor.id(), action, targetId,
-                Timestamp.from(Instant.now()));
+        log.record(actor, action, targetId);
     }
 }
