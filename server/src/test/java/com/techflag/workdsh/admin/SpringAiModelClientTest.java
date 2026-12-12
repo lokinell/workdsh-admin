@@ -9,6 +9,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SpringAiModelClientTest {
+    /** Callers that omit stream are the common case; Spring AI unboxes stream() and NPEs without this default. */
+    @Test void completesWithoutStreamFlag() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var input = new AtomicReference<String>();
+        server.createContext("/v1/chat/completions", exchange -> {
+            input.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            String data = "{\"id\":\"chat-test\",\"object\":\"chat.completion\",\"created\":1,\"model\":\"test-model\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"hi\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":1,\"total_tokens\":4}}";
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, 0);
+            try(var out = exchange.getResponseBody()) { out.write(data.getBytes(StandardCharsets.UTF_8)); }
+        });
+        server.start();
+        try {
+            var json = new ObjectMapper();
+            var client = new SpringAiModelClient(json);
+            String request = "{\"model\":\"test-model\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}";
+            var completion = client.complete("http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "supplier-test-key", request.getBytes(StandardCharsets.UTF_8));
+            assertNotNull(completion);
+            assertEquals("hi", completion.choices().get(0).message().content());
+            assertTrue(input.get().contains("\"stream\":false"), input.get());
+        } finally { server.stop(0); }
+    }
     @Test void streamsToolRequestsWithoutExecutingThem() throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var key = new AtomicReference<String>();

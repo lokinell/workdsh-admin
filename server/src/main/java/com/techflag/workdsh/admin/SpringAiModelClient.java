@@ -18,7 +18,10 @@ public class SpringAiModelClient {
     }
 
     public OpenAiApi.ChatCompletion complete(String baseUrl, String supplierKey, byte[] body) throws java.io.IOException {
-        var request = json.readValue(body, OpenAiApi.ChatCompletionRequest.class);
+        // Spring AI's non-streaming call reads stream() unboxed and throws on absent, so default it here.
+        var node = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(body);
+        if (!node.has("stream")) node.put("stream", false);
+        var request = json.readValue(json.writeValueAsBytes(node), OpenAiApi.ChatCompletionRequest.class);
         return api(baseUrl, supplierKey).chatCompletionEntity(request).getBody();
     }
 
