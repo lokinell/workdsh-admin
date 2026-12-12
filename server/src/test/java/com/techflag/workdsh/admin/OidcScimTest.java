@@ -226,6 +226,9 @@ class OidcScimTest {
 
         String memberBearer = "Bearer " + auth.login("provisioned@sso.test", temporary).token();
         mvc.perform(get("/api/auth/me").header("Authorization", memberBearer)).andExpect(status().isOk());
+        long now = System.currentTimeMillis();
+        db.update("insert into member_desktop_devices(organization_id,member_id,device_id,name,created_at,last_seen_at,revoked_at) values (?,?,?,'Leaver laptop',?,?,0)",
+                org, userId, "leaver-device", now, now);
 
         mvc.perform(patch("/scim/v2/Users/" + userId).header("Authorization", scim)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -233,6 +236,7 @@ class OidcScimTest {
                 .andExpect(status().isOk());
         mvc.perform(get("/api/auth/me").header("Authorization", memberBearer)).andExpect(status().isUnauthorized());
         assertEquals(0, db.queryForObject("select count(*) from auth_sessions where member_id=?", Integer.class, userId));
+        assertTrue(db.queryForObject("select count(*) from member_desktop_devices where member_id=? and revoked_at>0", Integer.class, userId) == 1);
         assertTrue(db.queryForObject("select count(*) from audit_events where action='member.scim.deactivated'", Integer.class) > 0);
 
         var listed = mvc.perform(get("/scim/v2/Users").header("Authorization", scim)).andExpect(status().isOk())
