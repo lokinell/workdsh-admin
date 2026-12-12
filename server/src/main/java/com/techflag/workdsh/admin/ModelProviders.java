@@ -17,7 +17,7 @@ public class ModelProviders {
  public record Provider(String id,String displayName,String baseUrl,String protocol,boolean enabled,List<Model> models,boolean hasKey,String apiKey){}
  public record View(long revision,List<Provider> providers){}
  public record Update(long expectedRevision,List<Provider> providers,String accessKey){}
- public record Resolved(String baseUrl,String apiKey){}
+ public record Resolved(String provider,String baseUrl,String apiKey){}
  private record Stored(long revision,List<Provider> providers){}
  private Stored stored(String org){
   var rows=db.query("select revision,providers_json from organization_model_providers where organization_id=?",(r,n)->{try{return new Stored(r.getLong(1),json.readValue(r.getString(2),new TypeReference<List<Provider>>(){}));}catch(Exception e){throw new IllegalStateException("Invalid provider configuration");}},org);
@@ -34,7 +34,7 @@ public class ModelProviders {
   Set<String> providerIds=new HashSet<>(),modelIds=new HashSet<>();List<Provider> next=new ArrayList<>();
   for(var p:update.providers){
    if(p==null||p.id==null||!p.id.matches("[a-z][a-z0-9_-]{0,63}")||!providerIds.add(p.id)||p.displayName==null||p.displayName.isBlank()||p.displayName.length()>128||!List.of("openai-completions","anthropic-messages").contains(p.protocol)||p.models==null||p.models.size()>64)bad("Invalid provider fields");
-   try{URI u=URI.create(p.baseUrl);if(!"https".equals(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null||p.baseUrl.length()>1024)bad("HTTPS provider URL required");}catch(Exception e){bad("HTTPS provider URL required");}
+   if(!localOrHttpsUrl(p.baseUrl))bad("HTTPS or loopback/private-network HTTP provider URL required");
    Set<String> own=new HashSet<>();for(var m:p.models){if(m==null||m.id==null||!m.id.matches("[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")||!own.add(m.id)||m.displayName==null||m.displayName.length()>128||!validLimit(m.contextWindow)||!validLimit(m.maxOutputTokens)||m.contextWindow!=null&&m.maxOutputTokens!=null&&m.maxOutputTokens>m.contextWindow)bad("Invalid model fields");if(p.enabled&&!modelIds.add(m.id))bad("Enabled interfaces must use different model IDs");}
    String encrypted=current.providers.stream().filter(old->old.id.equals(p.id)).map(Provider::apiKey).findFirst().orElse("");
    if(p.apiKey!=null&&!p.apiKey.isEmpty()){if(p.apiKey.length()>8192||p.apiKey.chars().anyMatch(Character::isISOControl))bad("Invalid API key");encrypted=secrets.cryptOrganizationModel(true,org,p.apiKey);}
@@ -44,8 +44,21 @@ public class ModelProviders {
   try{String payload=json.writeValueAsString(next);if(current.revision==0)db.update("insert into organization_model_providers(organization_id,revision,providers_json) values(?,1,?)",org,payload);else if(db.update("update organization_model_providers set revision=?,providers_json=? where organization_id=? and revision=?",current.revision+1,payload,org,current.revision)!=1)throw new ResponseStatusException(HttpStatus.CONFLICT);}catch(ResponseStatusException e){throw e;}catch(Exception e){throw new IllegalStateException("Cannot save providers",e);}
   audit.audit(actor,"organization.model.providers.updated",org);return read(actor);
  }
+ /**
+  * Provider URLs must be HTTPS; cleartext HTTP is allowed only for a loopback or RFC 1918 host,
+  * which is how a self-hosted model server (Ollama, vLLM, LM Studio) is reached.
+  */
+ static boolean localOrHttpsUrl(String value){
+  try{URI u=URI.create(value);
+   if(u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null||value.length()>1024)return false;
+   String host=u.getHost();
+   boolean local="127.0.0.1".equals(host)||"localhost".equals(host)||"[::1]".equals(host)||host.startsWith("10.")
+     ||host.startsWith("192.168.")||host.matches("172\\.(1[6-9]|2\\d|3[01])\\..*");
+   return "https".equals(u.getScheme())||(local&&"http".equals(u.getScheme()));
+  }catch(Exception e){return false;}
+ }
  private static boolean validLimit(Long value){return value==null||value>0&&value<=100000000;}
  private static void bad(String message){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,message);}
  List<Map<String,Object>> catalog(String org){List<Map<String,Object>> result=new ArrayList<>();for(var p:stored(org).providers)if(p.enabled&&p.hasKey)for(var m:p.models){Map<String,Object> row=new LinkedHashMap<>();row.put("id",m.id);row.put("object","model");row.put("owned_by",p.id);row.put("name",m.displayName);if(m.contextWindow!=null)row.put("context_window",m.contextWindow);if(m.maxOutputTokens!=null)row.put("max_output_tokens",m.maxOutputTokens);row.put("input_modalities",m.images?List.of("text","image"):List.of("text"));result.add(row);}return result;}
- Resolved resolve(String org,String model,String protocol){for(var p:stored(org).providers)if(p.enabled&&p.hasKey&&p.models.stream().anyMatch(m->m.id.equals(model))){if(!p.protocol.equals(protocol))bad("Choose the protocol configured for this model interface");return new Resolved(p.baseUrl,secrets.cryptOrganizationModel(false,org,p.apiKey));}throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Model is not allowed");}
+ Resolved resolve(String org,String model,String protocol){for(var p:stored(org).providers)if(p.enabled&&p.hasKey&&p.models.stream().anyMatch(m->m.id.equals(model))){if(!p.protocol.equals(protocol))bad("Choose the protocol configured for this model interface");return new Resolved(p.id,p.baseUrl,secrets.cryptOrganizationModel(false,org,p.apiKey));}throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Model is not allowed");}
 }

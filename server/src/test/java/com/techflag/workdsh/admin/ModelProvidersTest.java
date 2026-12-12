@@ -26,4 +26,29 @@ class ModelProvidersTest {
   assertEquals(400,assertThrows(ResponseStatusException.class,()->controller.update(bearer,new ModelProviders.Update(1,List.of(first,provider("duplicate","first","openai-completions","another-secret")),""))).getStatusCode().value());
   controller.update(bearer,new ModelProviders.Update(1,List.of(second),""));assertEquals(1,providers.catalog(org).size());assertEquals("second-supplier-secret",providers.resolve(org,"second-model","anthropic-messages").apiKey());assertEquals(403,assertThrows(ResponseStatusException.class,()->providers.resolve(org,"first","openai-completions")).getStatusCode().value());
  }
+ @Test void cleartextUpstreamIsAllowedOnlyOnLoopbackAndPrivateNetworks(){
+  assertTrue(ModelProviders.localOrHttpsUrl("http://127.0.0.1:3425/v1"));
+  assertTrue(ModelProviders.localOrHttpsUrl("http://localhost:11434/v1"));
+  assertTrue(ModelProviders.localOrHttpsUrl("http://[::1]:8000/v1"));
+  assertTrue(ModelProviders.localOrHttpsUrl("http://10.1.2.3:8000/v1"));
+  assertTrue(ModelProviders.localOrHttpsUrl("http://192.168.1.9:8000/v1"));
+  assertTrue(ModelProviders.localOrHttpsUrl("http://172.16.0.4:8000/v1"));
+  assertTrue(ModelProviders.localOrHttpsUrl("https://api.deepseek.com"));
+  assertFalse(ModelProviders.localOrHttpsUrl("http://api.deepseek.com"));
+  assertFalse(ModelProviders.localOrHttpsUrl("http://172.32.0.4:8000/v1"));
+  assertFalse(ModelProviders.localOrHttpsUrl("http://127.0.0.1.evil.test/v1"));
+  assertFalse(ModelProviders.localOrHttpsUrl("https://user:pass@example.test/v1"));
+  assertFalse(ModelProviders.localOrHttpsUrl("https://example.test/v1?a=1"));
+  assertFalse(ModelProviders.localOrHttpsUrl("file:///etc/passwd"));
+
+  String bearer="Bearer "+auth.login("providers@example.test","ProviderPassword123!").token();var actor=auth.actor(bearer);
+  var local=new ModelProviders.Provider("local","local","http://127.0.0.1:3425/v1","openai-completions",true,
+    List.of(new ModelProviders.Model("group/localfirst","LocalFirst",512000L,384000L,true)),false,"magpie-local-key");
+  long revision=providers.read(actor).revision();
+  assertEquals(revision+1,controller.update(bearer,new ModelProviders.Update(revision,List.of(local),"")).getBody().revision());
+  assertEquals("http://127.0.0.1:3425/v1",providers.resolve(actor.organizationId(),"group/localfirst","openai-completions").baseUrl());
+  var remote=new ModelProviders.Provider("remote","remote","http://api.example.test/v1","openai-completions",true,
+    List.of(new ModelProviders.Model("remote-model","Remote",null,null,false)),false,"key");
+  assertEquals(400,assertThrows(ResponseStatusException.class,()->controller.update(bearer,new ModelProviders.Update(revision+1,List.of(remote),""))).getStatusCode().value());
+ }
 }
