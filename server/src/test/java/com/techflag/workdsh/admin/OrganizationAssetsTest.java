@@ -31,7 +31,10 @@ class OrganizationAssetsTest {
     private static final String TEST_FIXTURE = "AssetsFixturePassword123";
 
     @BeforeEach
-    void reset() { db.update("delete from organization_assets"); }
+    void reset() {
+        db.update("delete from organization_asset_revisions");
+        db.update("delete from organization_assets");
+    }
 
     private String login(String email) { return "Bearer " + auth.login(email, TEST_FIXTURE).token(); }
 
@@ -107,11 +110,39 @@ class OrganizationAssetsTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertEquals(2, (Integer) com.jayway.jsonpath.JsonPath.read(replaced, "$.revision"));
+        var history = mvc.perform(get("/api/member/assets/" + id + "/revisions").header("Authorization", owner))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(2, (Integer) com.jayway.jsonpath.JsonPath.read(history, "$.length()"));
+        assertEquals(2, (Integer) com.jayway.jsonpath.JsonPath.read(history, "$[0].revision"));
+        assertEquals(1, (Integer) com.jayway.jsonpath.JsonPath.read(history, "$[1].revision"));
+        var previous = mvc.perform(get("/api/member/assets/" + id + "/revisions/1").header("Authorization", owner))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(Base64.getEncoder().encodeToString("v1".getBytes(StandardCharsets.UTF_8)),
+                com.jayway.jsonpath.JsonPath.read(previous, "$.base64"));
+
+        String foreignOrg = UUID.randomUUID().toString();
+        db.update("insert into organizations(id,name) values (?,?)", foreignOrg, "Other");
+        member(foreignOrg, "assets-history-foreign@example.test");
+        String foreign = login("assets-history-foreign@example.test");
+        mvc.perform(get("/api/member/assets/" + id + "/revisions").header("Authorization", foreign)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/member/assets/" + id + "/revisions/1").header("Authorization", foreign)).andExpect(status().isNotFound());
+
         mvc.perform(post("/api/member/assets").header("Authorization", owner)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isConflict());
         mvc.perform(post("/api/member/assets").header("Authorization", owner)
                         .contentType(MediaType.APPLICATION_JSON).content(body.replace(id, UUID.randomUUID().toString())))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deactivatedMembersLoseAccessEvenWithALiveSession() throws Exception {
+        String owner = login("assets-owner@example.test");
+        String org = auth.actor(owner).organizationId();
+        member(org, "assets-deactivated@example.test");
+        String deactivated = login("assets-deactivated@example.test");
+        mvc.perform(get("/api/member/assets").header("Authorization", deactivated)).andExpect(status().isOk());
+        db.update("update members set active=false where email=?", "assets-deactivated@example.test");
+        mvc.perform(get("/api/member/assets").header("Authorization", deactivated)).andExpect(status().isUnauthorized());
     }
 }

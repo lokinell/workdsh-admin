@@ -35,6 +35,7 @@ public class OrganizationAssetsController {
     public record Summary(String id, String name, String mediaType, long size, String sha256, String createdBy, long revision, long updatedAt) {}
     public record Upload(String name, String mediaType, String base64, String id, Long expectedRevision) {}
     public record Content(String id, String name, String mediaType, String base64, long revision) {}
+    public record RevisionSummary(long revision, String mediaType, long size, String sha256, String createdBy, long createdAt) {}
 
     private AuthService.Actor member(String bearer) {
         var actor = auth.actor(bearer);
@@ -76,12 +77,14 @@ public class OrganizationAssetsController {
             int updated = db.update("update organization_assets set name=?,media_type=?,size_bytes=?,sha256=?,content_base64=?,revision=revision+1,updated_at=? where id=? and organization_id=? and deleted_at=0 and revision=?",
                     name, mediaType, bytes.length, sha, input.base64(), now, input.id(), actor.organizationId(), input.expectedRevision());
             if (updated != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "Asset was changed or does not exist");
+            recordRevision(input.id(), input.expectedRevision() + 1, mediaType, bytes.length, sha, input.base64(), actor.id(), now);
             audit.audit(actor, "organization.asset.updated", input.id());
             return new Summary(input.id(), name, mediaType, bytes.length, sha, creator.get(0), input.expectedRevision() + 1, now);
         }
         String id = UUID.randomUUID().toString();
         db.update("insert into organization_assets(id,organization_id,name,media_type,size_bytes,sha256,content_base64,created_by,revision,created_at,updated_at,deleted_at) values (?,?,?,?,?,?,?,?,1,?,?,0)",
                 id, actor.organizationId(), name, mediaType, bytes.length, sha, input.base64(), actor.id(), now, now);
+        recordRevision(id, 1, mediaType, bytes.length, sha, input.base64(), actor.id(), now);
         audit.audit(actor, "organization.asset.uploaded", id);
         return new Summary(id, name, mediaType, bytes.length, sha, actor.id(), 1, now);
     }
@@ -92,6 +95,26 @@ public class OrganizationAssetsController {
         return db.query("select id,name,media_type,content_base64,revision from organization_assets where id=? and organization_id=? and deleted_at=0",
                 (rs, n) -> new Content(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5)),
                 id, actor.organizationId()).stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Asset not found"));
+    }
+
+    @GetMapping("/{id}/revisions")
+    public List<RevisionSummary> revisions(@RequestHeader(value = "Authorization", required = false) String bearer, @PathVariable String id) {
+        var actor = member(bearer);
+        Integer exists = db.queryForObject("select count(*) from organization_assets where id=? and organization_id=? and deleted_at=0",
+                Integer.class, id, actor.organizationId());
+        if (exists == null || exists == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Asset not found");
+        return db.query("select r.revision,r.media_type,r.size_bytes,r.sha256,r.created_by,r.created_at from organization_asset_revisions r join organization_assets a on a.id=r.asset_id where r.asset_id=? and a.organization_id=? and a.deleted_at=0 order by r.revision desc",
+                (rs, n) -> new RevisionSummary(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getLong(6)),
+                id, actor.organizationId());
+    }
+
+    @GetMapping("/{id}/revisions/{revision}")
+    public Content revision(@RequestHeader(value = "Authorization", required = false) String bearer, @PathVariable String id, @PathVariable long revision) {
+        var actor = member(bearer);
+        return db.query("select a.id,a.name,r.media_type,r.content_base64,r.revision from organization_asset_revisions r join organization_assets a on a.id=r.asset_id where r.asset_id=? and r.revision=? and a.organization_id=? and a.deleted_at=0",
+                (rs, n) -> new Content(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5)),
+                id, revision, actor.organizationId()).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Asset revision not found"));
     }
 
     @DeleteMapping("/{id}")
@@ -112,6 +135,11 @@ public class OrganizationAssetsController {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private void recordRevision(String assetId, long revision, String mediaType, int size, String sha, String base64, String createdBy, long now) {
+        db.update("insert into organization_asset_revisions(asset_id,revision,media_type,size_bytes,sha256,content_base64,created_by,created_at) values (?,?,?,?,?,?,?,?)",
+                assetId, revision, mediaType, size, sha, base64, createdBy, now);
     }
 
     private static ResponseStatusException bad(String message) {
