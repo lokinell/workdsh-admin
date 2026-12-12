@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WorkDSH Admin 集成架构</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:  #f5f6f9;
+      --color-ink:    #1d2129;
+      --color-muted:  #4e5969;
+      --color-accent: #165dff;
+      --font-sans:  'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif SC', serif;
+      --font-mono:  'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1240px; width: 100%; margin: 0 auto; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; min-width: 1200px; display: block; }
+    .note {
+      margin-top: 1.25rem;
+      font-size: 13px;
+      line-height: 1.75;
+      color: var(--color-muted);
+      max-width: 84ch;
+    }
+    .note code { font-family: var(--font-mono); font-size: 12px; color: var(--color-ink); }
+    .note ol { margin: 0.6rem 0 0 1.2rem; }
+    ol.note.steps { list-style: none; margin-left: 0; }
+    .note li { margin-bottom: 0.35rem; }
+    .section-title {
+      margin-top: 3.5rem;
+      font-family: var(--font-serif);
+      font-size: clamp(1.25rem, 1.6vw + 0.7rem, 1.55rem);
+      font-weight: 400;
+      letter-spacing: -0.015em;
+      line-height: 1.25;
+    }
+    .section-title + .eyebrow { margin-top: 0.75rem; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · 集成与管控</p>
+    <h1>WorkDSH Admin 与 WorkDSH 客户端的集成架构</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 92 1200 650" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="workdsh-admin-arch-title workdsh-admin-arch-desc">
+        <title id="workdsh-admin-arch-title">WorkDSH Admin 与 WorkDSH 客户端的集成架构</title>
+        <desc id="workdsh-admin-arch-desc">员工桌面客户端、企业连接插件与管理员浏览器前端，加上本仓库外的 WorkDSH 服务端，分别经模型网关、协作正文接口、成员与管理接口、服务间内部接口进入 Spring Boot 后台；后台按三张表落库：organization_model_gateway 存内部 Key 的 SHA-256、organization_model_gateway_keys 存 AES-GCM 加密的 Key、organization_model_providers 存带修订号的 providers_json，并转发到上游模型供应商。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4e5969"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#165dff"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f6f9"/>
+
+        <!-- zones -->
+        <rect x="48" y="104" width="280" height="296" rx="8" fill="#1d2129" fill-opacity="0.02" stroke="#1d2129" stroke-opacity="0.10" stroke-width="0.8"/>
+        <rect x="56" y="108" width="140" height="16" rx="2" fill="#f5f6f9"/>
+        <text x="126" y="120" fill="#4e5969" font-size="12" font-weight="500" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">员工桌面 · 不受信终端</text>
+
+        <rect x="376" y="104" width="456" height="504" rx="8" fill="#1d2129" fill-opacity="0.02" stroke="#1d2129" stroke-opacity="0.10" stroke-width="0.8"/>
+        <rect x="384" y="108" width="212" height="16" rx="2" fill="#f5f6f9"/>
+        <text x="490" y="120" fill="#4e5969" font-size="12" font-weight="500" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">管理后台 · Spring Boot :18890</text>
+
+        <!-- connectors -->
+        <path d="M 304,176 H 408" fill="none" stroke="#165dff" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <path d="M 304,296 H 408" fill="none" stroke="#4e5969" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 304,336 H 340 Q 348,336 348,344 V 384 Q 348,392 356,392 H 408" fill="none" stroke="#4e5969" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 304,468 H 384 Q 392,468 392,460 V 440 Q 392,432 400,432 H 408" fill="none" stroke="#4e5969" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 32,540 H 408" fill="none" stroke="#4e5969" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+        <path d="M 800,168 H 912" fill="none" stroke="#4e5969" stroke-width="1.4" marker-end="url(#arrow)"/>
+        <path d="M 836,486 H 912" fill="none" stroke="#4e5969" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="848" y="466" width="52" height="16" rx="2" fill="#f5f6f9"/>
+        <text x="874" y="478" fill="#4e5969" font-size="12" font-weight="500" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">落库</text>
+
+        <!-- arrow labels -->
+        <rect x="808" y="144" width="96" height="16" rx="2" fill="#f5f6f9"/>
+        <text x="856" y="156" fill="#4e5969" font-size="12" font-weight="500" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">上游 HTTPS 调用</text>
+
+        <rect x="168" y="518" width="160" height="16" rx="2" fill="#f5f6f9"/>
+        <text x="248" y="530" fill="#4e5969" font-size="12" font-weight="500" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">外部服务端 · 服务 Key · 本仓库外</text>
+
+        <!-- N1 桌面客户端 -->
+        <rect x="72" y="136" width="232" height="88" rx="6" fill="#f5f6f9"/>
+        <rect x="72" y="136" width="232" height="88" rx="6" fill="#4e5969" fill-opacity="0.10" stroke="#86909c" stroke-width="1"/>
+        <rect x="80" y="142" width="40" height="12" rx="2" fill="transparent" stroke="#86909c" stroke-opacity="0.4" stroke-width="0.8"/>
+        <text x="100" y="151" fill="#4e5969" font-size="7" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle" letter-spacing="0.08em">DESKTOP</text>
+        <text x="188" y="184" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">桌面客户端</text>
+        <text x="188" y="202" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">desktop · local agent · tools</text>
+
+        <!-- N2 企业连接插件 -->
+        <rect x="72" y="272" width="232" height="88" rx="6" fill="#f5f6f9"/>
+        <rect x="72" y="272" width="232" height="88" rx="6" fill="#4e5969" fill-opacity="0.10" stroke="#86909c" stroke-width="1"/>
+        <rect x="80" y="278" width="36" height="12" rx="2" fill="transparent" stroke="#86909c" stroke-opacity="0.4" stroke-width="0.8"/>
+        <text x="98" y="287" fill="#4e5969" font-size="7" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle" letter-spacing="0.08em">PLUGIN</text>
+        <text x="188" y="320" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">企业连接插件</text>
+        <text x="188" y="338" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">plugin · enterprise identity</text>
+
+        <!-- N3 管理前端 -->
+        <rect x="72" y="408" width="232" height="88" rx="6" fill="#f5f6f9"/>
+        <rect x="72" y="408" width="232" height="88" rx="6" fill="#ffffff" stroke="#1d2129" stroke-width="1"/>
+        <rect x="80" y="414" width="24" height="12" rx="2" fill="transparent" stroke="#1d2129" stroke-opacity="0.4" stroke-width="0.8"/>
+        <text x="92" y="423" fill="#1d2129" font-size="7" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle" letter-spacing="0.08em">WEB</text>
+        <text x="188" y="456" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">管理前端</text>
+        <text x="188" y="474" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">Vue 3 · Arco · cookie session</text>
+
+        <!-- N4 模型网关 (focal) -->
+        <rect x="408" y="136" width="392" height="80" rx="6" fill="#f5f6f9"/>
+        <rect x="408" y="136" width="392" height="80" rx="6" fill="#165dff" fill-opacity="0.08" stroke="#165dff" stroke-width="1.2"/>
+        <rect x="416" y="142" width="44" height="12" rx="2" fill="transparent" stroke="#165dff" stroke-opacity="0.4" stroke-width="0.8"/>
+        <text x="438" y="151" fill="#165dff" font-size="7" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle" letter-spacing="0.08em">GATEWAY</text>
+        <text x="604" y="180" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">模型网关</text>
+        <text x="604" y="198" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">/api/model-gateway/v1 · internal key</text>
+
+        <!-- N5 协作与正文 -->
+        <rect x="408" y="256" width="392" height="80" rx="6" fill="#f5f6f9"/>
+        <rect x="408" y="256" width="392" height="80" rx="6" fill="#ffffff" stroke="#1d2129" stroke-width="1"/>
+        <rect x="416" y="262" width="24" height="12" rx="2" fill="transparent" stroke="#1d2129" stroke-opacity="0.4" stroke-width="0.8"/>
+        <text x="428" y="271" fill="#1d2129" font-size="7" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+        <text x="604" y="300" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">协作与正文 API</text>
+        <text x="604" y="318" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">/api/collaboration · /api/member/visible-sessions</text>
+
+        <!-- N6 成员与管理 -->
+        <rect x="408" y="376" width="392" height="80" rx="6" fill="#f5f6f9"/>
+        <rect x="408" y="376" width="392" height="80" rx="6" fill="#ffffff" stroke="#1d2129" stroke-width="1"/>
+        <rect x="416" y="382" width="24" height="12" rx="2" fill="transparent" stroke="#1d2129" stroke-opacity="0.4" stroke-width="0.8"/>
+        <text x="428" y="391" fill="#1d2129" font-size="7" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+        <text x="604" y="420" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">成员与管理 API</text>
+        <text x="604" y="438" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">/api/auth · /api/admin/* · bearer | cookie</text>
+
+        <!-- N7 服务间内部 API -->
+        <rect x="408" y="496" width="392" height="88" rx="6" fill="#f5f6f9"/>
+        <rect x="408" y="496" width="392" height="88" rx="6" fill="#1d2129" fill-opacity="0.02" stroke="#1d2129" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="416" y="502" width="52" height="12" rx="2" fill="transparent" stroke="#1d2129" stroke-opacity="0.3" stroke-width="0.8"/>
+        <text x="442" y="511" fill="#1d2129" font-size="7" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle" letter-spacing="0.08em">SERVICE</text>
+        <text x="604" y="534" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">服务间内部 API</text>
+        <text x="604" y="552" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">/api/internal/member-secrets</text>
+        <text x="604" y="568" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">/api/internal/transport-record</text>
+
+        <!-- N8 上游供应商 -->
+        <rect x="912" y="120" width="248" height="80" rx="6" fill="#f5f6f9"/>
+        <rect x="912" y="120" width="248" height="80" rx="6" fill="#1d2129" fill-opacity="0.03" stroke="#1d2129" stroke-opacity="0.30" stroke-width="1"/>
+        <rect x="920" y="126" width="44" height="12" rx="2" fill="transparent" stroke="#1d2129" stroke-opacity="0.3" stroke-width="0.8"/>
+        <text x="942" y="135" fill="#1d2129" font-size="7" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle" letter-spacing="0.08em">EXTERNAL</text>
+        <text x="1036" y="164" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">上游模型供应商</text>
+        <text x="1036" y="182" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">OpenAI Chat · Anthropic Messages</text>
+
+        <!-- N9 数据库（模型网关三张表） -->
+        <rect x="912" y="376" width="248" height="300" rx="6" fill="#f5f6f9"/>
+        <rect x="912" y="376" width="248" height="300" rx="6" fill="#1d2129" fill-opacity="0.05" stroke="#4e5969" stroke-width="1"/>
+        <rect x="920" y="382" width="32" height="12" rx="2" fill="transparent" stroke="#4e5969" stroke-opacity="0.4" stroke-width="0.8"/>
+        <text x="936" y="391" fill="#4e5969" font-size="7" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
+        <text x="1036" y="424" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">数据库 · 20 张表</text>
+        <text x="1036" y="442" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">H2 · MySQL · PostgreSQL · SQLite</text>
+        <text x="920" y="466" fill="#4e5969" font-size="12" font-weight="500" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">模型网关相关</text>
+
+        <rect x="920" y="474" width="232" height="48" rx="4" fill="#f5f6f9" stroke="#1d2129" stroke-opacity="0.12" stroke-width="0.8"/>
+        <circle cx="936" cy="490" r="8" fill="#165dff" fill-opacity="0.10" stroke="#165dff" stroke-width="0.8"/>
+        <text x="936" y="494" fill="#165dff" font-size="10" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">1</text>
+        <text x="950" y="490" fill="#1d2129" font-size="9" font-family="'Geist Mono',ui-monospace,monospace">organization_model_gateway</text>
+        <text x="950" y="510" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">access_hash · 只存 SHA-256</text>
+
+        <rect x="920" y="528" width="232" height="48" rx="4" fill="#f5f6f9" stroke="#1d2129" stroke-opacity="0.12" stroke-width="0.8"/>
+        <circle cx="936" cy="544" r="8" fill="#165dff" fill-opacity="0.10" stroke="#165dff" stroke-width="0.8"/>
+        <text x="936" y="548" fill="#165dff" font-size="10" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">2</text>
+        <text x="950" y="544" fill="#1d2129" font-size="9" font-family="'Geist Mono',ui-monospace,monospace">organization_model_gateway_keys</text>
+        <text x="950" y="564" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">encrypted_key · AES-GCM 回显</text>
+
+        <rect x="920" y="582" width="232" height="48" rx="4" fill="#f5f6f9" stroke="#1d2129" stroke-opacity="0.12" stroke-width="0.8"/>
+        <circle cx="936" cy="598" r="8" fill="#165dff" fill-opacity="0.10" stroke="#165dff" stroke-width="0.8"/>
+        <text x="936" y="602" fill="#165dff" font-size="10" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">3</text>
+        <text x="950" y="598" fill="#1d2129" font-size="9" font-family="'Geist Mono',ui-monospace,monospace">organization_model_providers</text>
+        <text x="950" y="618" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">providers_json · 修订号 +1</text>
+
+        <text x="920" y="660" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">其余 17 张表 · 认证 / 成员 / 审计 / 协作</text>
+
+        <!-- legend -->
+        <line x1="48" y1="700" x2="1152" y2="700" stroke="#1d2129" stroke-opacity="0.10" stroke-width="0.8"/>
+        <text x="48" y="724" fill="#4e5969" font-size="8" font-family="'Geist Mono',ui-monospace,monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="128" y="712" width="16" height="12" rx="2" fill="#4e5969" fill-opacity="0.10" stroke="#86909c" stroke-width="1"/>
+        <text x="152" y="724" fill="#4e5969" font-size="12" font-weight="500" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">本地客户端</text>
+
+        <rect x="296" y="712" width="16" height="12" rx="2" fill="#ffffff" stroke="#1d2129" stroke-width="1"/>
+        <text x="320" y="724" fill="#4e5969" font-size="12" font-weight="500" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">服务端</text>
+
+        <rect x="448" y="712" width="16" height="12" rx="2" fill="#1d2129" fill-opacity="0.05" stroke="#4e5969" stroke-width="1"/>
+        <text x="472" y="724" fill="#4e5969" font-size="12" font-weight="500" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">数据存储</text>
+
+        <rect x="616" y="712" width="16" height="12" rx="2" fill="#1d2129" fill-opacity="0.03" stroke="#1d2129" stroke-opacity="0.30" stroke-width="1"/>
+        <text x="640" y="724" fill="#4e5969" font-size="12" font-weight="500" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">上游外部</text>
+
+        <rect x="784" y="712" width="16" height="12" rx="2" fill="#1d2129" fill-opacity="0.02" stroke="#1d2129" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="808" y="724" fill="#4e5969" font-size="12" font-weight="500" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">本仓库不部署的对端</text>
+
+        <rect x="1008" y="712" width="16" height="12" rx="2" fill="#165dff" fill-opacity="0.08" stroke="#165dff" stroke-width="1.2"/>
+        <text x="1032" y="724" fill="#4e5969" font-size="12" font-weight="500" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">集成焦点</text>
+      </svg>
+    </div>
+
+    <p class="note">
+      模型网关的内部 Key 轮换与供应商切换是两条管理接口，落到上面三张表：
+    </p>
+    <ol class="note">
+      <li><strong>轮换内部 Key → 表 ①②</strong> —— <code>PUT /api/admin/model-gateway</code> 先 upsert <code>organization_model_gateway.access_hash</code>（32–512 位无空白字符，只存 SHA-256），再 upsert <code>organization_model_gateway_keys.encrypted_key</code>（AES-GCM，AAD 绑定组织，仅 <code>POST /reveal-key</code> 回显）。单行覆盖，旧 Key 立即失效，没有双 Key 过渡期。</li>
+      <li><strong>切换供应商 → 表 ③</strong> —— <code>PUT /api/admin/model-providers</code> 先锁组织行（<code>select ... for update</code>，SQLite 靠单写者事务），校验 ≤32 家供应商、仅 https、协议枚举、启用模型的 ID 不得重复，然后把整份列表序列化进 <code>providers_json</code>，<code>revision</code> 递增，<code>where revision = 期望值</code> 作乐观锁，版本不符返回 409。</li>
+      <li><strong>同一事务提交</strong> —— controller 的 <code>@Transactional</code> 让 providers 与 gateway Key 一起提交或一起回滚；下一个请求即生效：<code>resolve()</code> 按 model id 命中已启用供应商、即时解密其 Key，无缓存、无需重启。</li>
+      <li><strong>审计</strong> —— <code>organization.model.gateway.updated</code>、<code>organization.model.providers.updated</code>、<code>organization.model.*.key.viewed</code> 写入 <code>audit_events</code>。</li>
+    </ol>
+    <p class="note">
+      服务间内部 API 只有两个端点（虚线从图外左边界进入，调用方是 WorkDSH 侧服务端，本仓库只提供端点）：<code>/api/internal/member-secrets</code>、<code>/api/internal/transport-record</code>，用共享服务 Key <code>WORKDSH_SECRETS_SERVICE_KEY</code> 常量时间比较鉴权。Agent、工具、文件与本机会话始终只在员工桌面运行。
+    </p>
+
+    <h2 class="section-title">部署落地的时序</h2>
+    <p class="eyebrow">Deployment · 一次上线</p>
+
+    <div class="diagram-container">
+      <svg viewBox="0 112 1200 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="workdsh-deploy-seq-title workdsh-deploy-seq-desc">
+      <title id="workdsh-deploy-seq-title">WorkDSH Admin 部署落地时序</title>
+      <desc id="workdsh-deploy-seq-desc">五条生命线：构建与运维、PostgreSQL、后台 JVM、管理员浏览器、WorkDSH 客户端。十二条消息自上而下：构建机制包、建库授权、部署镜像并注入配置、引导 OWNER、写组织与审计、就绪探针、管理员登录配置供应商与内部 Key、同一事务提交、返回配置视图、交付地址与模型 Key、客户端首个网关请求、网关校验 access_hash。</desc>
+      <defs>
+      <marker id="seq" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><polygon points="0 0, 9 3.5, 0 7" fill="#4e5969"/></marker>
+      <marker id="seq-acc" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><polygon points="0 0, 9 3.5, 0 7" fill="#165dff"/></marker>
+      <marker id="seq-open" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><polyline points="0 0, 9 3.5, 0 7" fill="none" stroke="#4e5969" stroke-width="1.2"/></marker>
+      </defs>
+      <rect width="100%" height="100%" fill="#f5f6f9"/>
+      <rect x="32" y="140" width="176" height="46" rx="6" fill="#4e5969" fill-opacity="0.10" stroke="#86909c" stroke-width="1"/>
+      <text x="120" y="161" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">构建与运维</text>
+      <text x="120" y="176" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">build host</text>
+      <line x1="120" y1="190" x2="120" y2="686" stroke="#1d2129" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
+      <rect x="292" y="140" width="176" height="46" rx="6" fill="#1d2129" fill-opacity="0.05" stroke="#4e5969" stroke-width="1"/>
+      <text x="380" y="161" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">PostgreSQL</text>
+      <text x="380" y="176" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">V001–V007</text>
+      <line x1="380" y1="190" x2="380" y2="686" stroke="#1d2129" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
+      <rect x="545" y="140" width="190" height="46" rx="6" fill="#165dff" fill-opacity="0.08" stroke="#165dff" stroke-width="1.2"/>
+      <text x="640" y="161" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">后台 JVM :18890</text>
+      <text x="640" y="176" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">spring boot jar</text>
+      <line x1="640" y1="190" x2="640" y2="686" stroke="#1d2129" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
+      <rect x="792" y="140" width="176" height="46" rx="6" fill="#ffffff"  stroke="#1d2129" stroke-width="1"/>
+      <text x="880" y="161" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">管理员浏览器</text>
+      <text x="880" y="176" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">cookie session</text>
+      <line x1="880" y1="190" x2="880" y2="686" stroke="#1d2129" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
+      <rect x="1032" y="140" width="176" height="46" rx="6" fill="#4e5969" fill-opacity="0.10" stroke="#86909c" stroke-width="1"/>
+      <text x="1120" y="161" fill="#1d2129" font-size="12" font-weight="600" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">WorkDSH 客户端</text>
+      <text x="1120" y="176" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace" text-anchor="middle">desktop</text>
+      <line x1="1120" y1="190" x2="1120" y2="686" stroke="#1d2129" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
+      <rect x="636" y="340" width="8" height="228" fill="#1d2129" fill-opacity="0.06" stroke="#4e5969" stroke-width="0.8"/>
+      <rect x="636" y="616" width="8" height="52" fill="#1d2129" fill-opacity="0.06" stroke="#4e5969" stroke-width="0.8"/>
+      <rect x="876" y="452" width="8" height="112" fill="#1d2129" fill-opacity="0.06" stroke="#4e5969" stroke-width="0.8"/>
+      <path d="M 124,226 H 172 V 248 H 131" fill="none" stroke="#4e5969" stroke-width="1.3" marker-end="url(#seq)"/><text x="182" y="231" fill="#1d2129" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">① 构建 · 制包 · 清单 SHA256</text><text x="182" y="247" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace">mvn/npm → admin.zip</text>
+      <path d="M 120,288 H 370" fill="none" stroke="#4e5969" stroke-width="1.3" marker-end="url(#seq)"/><text x="250" y="282" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">② V001–V007 建库 + 最小权限</text>
+      <path d="M 120,324 H 630" fill="none" stroke="#4e5969" stroke-width="1.3" marker-end="url(#seq)"/><text x="250" y="318" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">③ 部署镜像 @sha256 · 注入 env</text>
+      <path d="M 644,352 H 692 V 374 H 651" fill="none" stroke="#4e5969" stroke-width="1.3" marker-end="url(#seq)"/><text x="702" y="357" fill="#1d2129" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif">④ 建 OWNER</text><text x="702" y="373" fill="#4e5969" font-size="9" font-family="'Geist Mono',ui-monospace,monospace">ApplicationRunner · 仅空库</text>
+      <path d="M 640,412 H 390" fill="none" stroke="#4e5969" stroke-width="1.3" marker-end="url(#seq)"/><text x="510" y="406" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">⑤ 写 organizations / audit_events</text>
+      <path d="M 120,448 H 630" fill="none" stroke="#4e5969" stroke-width="1.3" marker-end="url(#seq)"/><text x="250" y="442" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">⑥ 就绪探针 /api/auth/me → 401</text>
+      <path d="M 880,486 H 650" fill="none" stroke="#4e5969" stroke-width="1.3" marker-end="url(#seq)"/><text x="760" y="480" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">⑦ 登录 · 配置供应商与内部 Key</text>
+      <path d="M 640,522 H 390" fill="none" stroke="#4e5969" stroke-width="1.3" marker-end="url(#seq)"/><text x="510" y="516" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">⑧ 同一事务提交 · revision CAS</text>
+      <path d="M 640,552 H 870" fill="none" stroke="#4e5969" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#seq)"/><text x="760" y="546" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">⑨ 返回配置视图 · no-store</text>
+      <path d="M 880,592 H 1110" fill="none" stroke="#4e5969" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#seq-open)"/><text x="1000" y="586" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">⑩ 交付地址与模型 Key</text>
+      <path d="M 1120,628 H 650" fill="none" stroke="#165dff" stroke-width="1.3" marker-end="url(#seq-acc)"/><text x="1000" y="622" fill="#1d2129" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">⑪ 首个 /v1/* 请求</text>
+      <path d="M 640,660 H 390" fill="none" stroke="#4e5969" stroke-width="1.3" marker-end="url(#seq)"/><text x="510" y="654" fill="#4e5969" font-size="12" font-family="'Geist','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" text-anchor="middle">⑫ 校验 access_hash · 放行转发</text>
+      </svg>
+    </div>
+
+    <ol class="note steps">
+      <li><strong>① 可复现的包</strong> —— <code>mvn -f server/pom.xml clean test package</code> 与 <code>npm --prefix web run build</code>，再由 <code>scripts/pack-admin-release.py</code> 打成 <code>admin.zip</code>。包内 <code>manifest.json</code> 枚举每个文件的字节数与 SHA256，并声明 <code>memberRuntimeIncluded=false</code>、<code>personalDefaultChanged=false</code>。</li>
+      <li><strong>② 运行时没有 DDL 权限</strong> —— 建库由维护账号执行 V001–V007；随后 <code>runtime-grants.sql</code> 收回 <code>public</code> 的 CREATE，只给 <code>workdsh_app</code> 增删改查与序列使用，并单独收回它对 <code>workdsh_schema_history</code> 的写权限：运行时改不动迁移证据。</li>
+      <li><strong>③ 安装是校验而非复制</strong> —— <code>scripts/install-admin-release.py</code> 比对 <code>kind</code>、两条交付边界标志、文件集是否与清单完全相等，再逐文件验字节数与 SHA256；目标目录已存在直接失败，返回 <code>servicesStarted: false</code>。镜像本身要求 <code>--build-arg JAVA_IMAGE=&lt;image&gt;@sha256:&lt;digest&gt;</code>，不接受浮动 tag。</li>
+      <li><strong>④ BOOTSTRAP 只跑一次</strong> —— bootstrap 账号仅当 <code>organizations</code> 为空时创建，密码 ≥12 位；库非空则整段跳过，不覆盖既有 OWNER。</li>
+      <li><strong>⑥ 就绪探针是 401</strong> —— <code>GET /api/auth/me</code> 未登录返回 401 才算就绪；5xx 或连不上表示进程起了但依赖没通。</li>
+      <li><strong>⑦⑧ 配置一次提交</strong> —— 供应商列表与内部 Key 由同一个 <code>@Transactional</code> 提交，<code>revision</code> 做乐观锁，冲突返回 409；提交后立即生效，无缓存、无需重启。</li>
+      <li><strong>⑩⑪ 模型配置是人为一步</strong> —— 后台不自动推送模型。管理员把后台地址、内部模型 URL 与 Key 交给员工，员工在客户端「自定义模型 API」手填 URL、Key、协议、模型 ID；⑪ 是第一次真正经过网关的请求，⑫ 才校验 <code>access_hash</code> 并转发。</li>
+    </ol>
+    <p class="note">
+      这份时序不含数据迁移：交付文档明确「不移植旧测试账号、旧模型数据或个人目录」，安装器也拒绝覆盖已有目录，升级靠新建版本目录而非原地改写。可选前门 <code>AdminFront.Dockerfile</code> 只用于本机 loopback 验收，不能当公网 TLS 模板，也不能承载 Desktop 成员的 Bearer 请求。
+    </p>
+  </div>
+</body>
+</html>
