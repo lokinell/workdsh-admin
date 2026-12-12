@@ -17,7 +17,7 @@
 
 企业连接插件目前未上架第三方插件市场。从 [WorkDSH Releases](https://github.com/techflag/workdsh/releases) 下载 `.tgz` 包，在“插件 → 添加插件”填写文件完整路径，安装后点击“立即启用”，再到“设置 → 企业账号 → 连接企业”登录。安装插件不等于获得企业成员权限。
 
-独立业务插件可复用企业身份插件提供的 `workdshEnterprise` 服务请求公司后台，无需读取成员 Token；业务接口仍需在后台检查成员与业务权限。调用方式和支持版本见客户端仓库的[企业业务插件认证接入](https://github.com/techflag/workdsh/blob/main/docs/ENTERPRISE-PLUGIN-AUTH.md)。本后台不自动提供报表等自定义业务接口。
+独立业务插件可复用企业身份插件提供的 `workdshEnterprise` 服务请求公司后台，无需读取成员 Token；业务接口仍需在后台检查成员与业务权限。通用扩展路由为 `/api/extensions/{plugin}/{operation}`，按成员登录认证并审计，业务处理器必须显式注册；见[业务扩展接口](docs/EXTENSIONS-API.md)。调用方式和支持版本见客户端仓库的[企业业务插件认证接入](https://github.com/techflag/workdsh/blob/main/docs/ENTERPRISE-PLUGIN-AUTH.md)。本后台不自动提供报表等自定义业务接口。
 
 ## 运行与交付边界
 
