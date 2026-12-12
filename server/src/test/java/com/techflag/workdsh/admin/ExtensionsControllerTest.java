@@ -1,6 +1,8 @@
 package com.techflag.workdsh.admin;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -222,5 +224,48 @@ class ExtensionsControllerTest {
         mvc.perform(post("/api/extensions/exports/build").header("Authorization", bearer)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isGatewayTimeout());
+    }
+
+    @Test
+    void anOrganizationCanSwitchAPluginOffAndEveryOperationStops() throws Exception {
+        var bearer = "Bearer " + token();
+        String plugins = mvc.perform(get("/api/admin/extensions").header("Authorization", bearer))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(plugins.contains("\"plugin\":\"reports\""));
+        assertTrue(plugins.contains("\"plugin\":\"exports\""));
+
+        mvc.perform(patch("/api/admin/extensions/reports").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false,\"expectedRevision\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
+        mvc.perform(post("/api/extensions/reports/list").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/extensions/directory/lookup").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(patch("/api/admin/extensions/reports").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true,\"expectedRevision\":0}"))
+                .andExpect(status().isConflict());
+        mvc.perform(patch("/api/admin/extensions/reports").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true,\"expectedRevision\":1}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/extensions/reports/list").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk());
+
+        var audits = mvc.perform(get("/api/admin/audit").header("Authorization", bearer)).andReturn().getResponse().getContentAsString();
+        assertTrue(audits.contains("extension.plugin.disabled"));
+        assertTrue(audits.contains("extension.plugin.enabled"));
+    }
+
+    @Test
+    void extensionSwitchesAreAdminOnly() throws Exception {
+        var member = memberOf(organizationOf("admin@extensions.test"));
+        mvc.perform(get("/api/admin/extensions").header("Authorization", member.bearer())).andExpect(status().isForbidden());
+        mvc.perform(patch("/api/admin/extensions/reports").header("Authorization", member.bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false,\"expectedRevision\":0}"))
+                .andExpect(status().isForbidden());
     }
 }

@@ -65,6 +65,7 @@ public class ExtensionsController {
     private final AuthService auth;
     private final JdbcTemplate db;
     private final MemberController audit;
+    private final ExtensionAuthorizations authorizations;
     private final ObjectMapper json;
     private final List<Handler> handlers;
     private final long timeoutMillis;
@@ -74,12 +75,14 @@ public class ExtensionsController {
         return thread;
     });
 
-    public ExtensionsController(AuthService auth, JdbcTemplate db, MemberController audit, ObjectMapper json,
+    public ExtensionsController(AuthService auth, JdbcTemplate db, MemberController audit,
+                                ExtensionAuthorizations authorizations, ObjectMapper json,
                                 List<Handler> handlers,
                                 @Value("${workdsh.extensions.timeout-ms:10000}") long timeoutMillis) {
         this.auth = auth;
         this.db = db;
         this.audit = audit;
+        this.authorizations = authorizations;
         this.json = json;
         this.handlers = List.copyOf(handlers);
         this.timeoutMillis = timeoutMillis;
@@ -129,6 +132,9 @@ public class ExtensionsController {
                     }
                 }
             }
+        }
+        if (!authorizations.enabled(actor.organizationId(), plugin)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Extension is disabled for this organization");
         }
         var handler = handlers.stream()
                 .filter(candidate -> candidate.plugin().equals(plugin) && candidate.operation().equals(operation))

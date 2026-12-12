@@ -17,7 +17,7 @@
 
 企业连接插件目前未上架第三方插件市场。从 [WorkDSH Releases](https://github.com/techflag/workdsh/releases) 下载 `.tgz` 包，在“插件 → 添加插件”填写文件完整路径，安装后点击“立即启用”，再到“设置 → 企业账号 → 连接企业”登录。安装插件不等于获得企业成员权限。
 
-独立业务插件可复用企业身份插件提供的 `workdshEnterprise` 服务请求公司后台，无需读取成员 Token；业务接口仍需在后台检查成员与业务权限。通用扩展路由为 `/api/extensions/{plugin}/{operation}`，按成员登录认证并审计，业务处理器必须显式注册；见[业务扩展接口](docs/EXTENSIONS-API.md)。调用方式和支持版本见客户端仓库的[企业业务插件认证接入](https://github.com/techflag/workdsh/blob/main/docs/ENTERPRISE-PLUGIN-AUTH.md)。本后台不自动提供报表等自定义业务接口。
+独立业务插件可复用企业身份插件提供的 `workdshEnterprise` 服务请求公司后台，无需读取成员 Token；业务接口仍需在后台检查成员与业务权限。通用扩展路由为 `/api/extensions/{plugin}/{operation}`，按成员登录认证并审计，业务处理器必须显式注册，组织可在后台按插件停用；见[业务扩展接口](docs/EXTENSIONS-API.md)。调用方式和支持版本见客户端仓库的[企业业务插件认证接入](https://github.com/techflag/workdsh/blob/main/docs/ENTERPRISE-PLUGIN-AUTH.md)。本后台不自动提供报表等自定义业务接口。
 
 ## 运行与交付边界
 
@@ -75,6 +75,8 @@ python3 scripts/pack-admin-release.py --output /private/tmp/workdsh-admin-candid
 用户进入个人空间安装并启用企业连接插件包（包含账号与协作功能），通过“设置 → 企业账号 → 连接企业”连接后台并登录。后台地址可由管理员通过 `WORKDSH_DEPLOYMENT_CONFIG` 预置；配置不含账号、密码或模型密钥。个人与企业空间分别保存本机数据和凭据。
 
 成员在官方“设置 → 模型 → 自定义模型 API”中填写公司内部地址、访问 Key、协议和模型 ID。供应商 Key 保存在后台；Agent 和工具在本机执行。
+
+管理后台的「操作日志」页显示审计链完整性并可导出 CSV，「数据防护标记」按组织登记可见文字里不得出现的标记；两者语义与限制见[审计链与数据丢失防护](docs/AUDIT-AND-DLP.md)。
 
 ## 管理后台截图
 

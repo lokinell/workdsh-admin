@@ -14,7 +14,8 @@ POST /api/extensions/{plugin}/{operation}
 - 必须携带成员登录 Bearer；`AuthService.actor` 在每次请求校验会话、成员状态与强制改密。
 - 控制器只负责成员认证与分发，**不会**把任意路径代理到上游。
 - 业务权限由注册的处理器按 `AuthService.Actor` 自行检查；不要用插件名、客户端传入的组织 ID 或角色作为授权依据。
-- 每次成功调用写入 `audit_events`，动作名为 `extension.<plugin>.<operation>`。
+- 组织可以在管理后台「扩展授权」按插件开关。停用后该插件的所有操作在建处理器之前返回 403 `Extension is disabled for this organization`；没有记录的插件默认启用。
+- 每次成功调用写入 `audit_events`，动作名为 `extension.<plugin>.<operation>`。开关本身写入 `extension.plugin.enabled` / `extension.plugin.disabled`。
 - 请求体上限 8 MiB。写操作如需重试，请由处理器实现幂等键。
 
 ## 注册处理器

@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import java.util.List;
 
 /** Tamper-evident audit trail and the organization data-loss policy that gates synchronized text. */
 @RestController
@@ -12,12 +13,18 @@ public class AuditController {
     private final AuditLog log;
     private final DlpPolicies dlp;
     private final AuthService auth;
+    private final ExtensionAuthorizations extensions;
 
-    public AuditController(AuditLog log, DlpPolicies dlp, AuthService auth) {
+    public AuditController(AuditLog log, DlpPolicies dlp, AuthService auth, ExtensionAuthorizations extensions,
+                            List<ExtensionsController.Handler> handlers) {
         this.log = log;
         this.dlp = dlp;
         this.auth = auth;
+        this.extensions = extensions;
+        this.handlers = List.copyOf(handlers);
     }
+
+    private final List<ExtensionsController.Handler> handlers;
 
     public record PruneRequest(long before) {}
 
@@ -48,6 +55,18 @@ public class AuditController {
     public AuditLog.Prune prune(@RequestHeader(value="Authorization", required=false) String bearer,
                                 @RequestBody PruneRequest request) {
         return log.prune(owner(bearer), request.before());
+    }
+
+    @GetMapping("/extensions")
+    public List<ExtensionAuthorizations.Plugin> plugins(@RequestHeader(value="Authorization", required=false) String bearer) {
+        return extensions.list(admin(bearer).organizationId(), handlers);
+    }
+
+    @PatchMapping("/extensions/{plugin}")
+    public ExtensionAuthorizations.Plugin toggle(@RequestHeader(value="Authorization", required=false) String bearer,
+                                                 @PathVariable String plugin,
+                                                 @RequestBody ExtensionAuthorizations.Change change) {
+        return extensions.change(admin(bearer), plugin, change);
     }
 
     @GetMapping("/dlp")
