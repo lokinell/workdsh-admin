@@ -2,7 +2,7 @@
 import {computed,onMounted,reactive,ref} from 'vue'
 import {Message,Modal} from '@arco-design/web-vue'
 import {IconApps,IconUserGroup,IconSafe,IconSettings,IconHistory,IconFolder,IconSearch,IconPlus,IconDown,IconMore,IconRefresh,IconExport,IconUser} from '@arco-design/web-vue/es/icon'
-import {api,post,patch} from './api'
+import {api,post,patch,download} from './api'
 const me=ref(null),page=ref('members'),busy=ref(false),error=ref(''),members=ref([]),audits=ref([]),sessions=ref([]),sessionOffset=ref(0),sessionDetail=ref(null),sessionMessages=ref([]),sessionMore=ref(false),sessionNext=ref(0)
 const deviceModal=ref(null),deviceName=ref('')
 const usage=ref([]),quotas=ref([]),devices=ref([]),plugins=ref([]),dlp=reactive({terms:[],retentionDays:365,revision:0}),integrity=ref(null),newTerm=ref('')
@@ -118,7 +118,7 @@ onMounted(async()=>{try{me.value=await api('/auth/me');await load()}catch{me.val
 <a-table-column title="token 上限" :width="130"><template #cell="{record}">{{quotaOf(record.scope,record.scopeId)?.tokenLimit??'不限'}}</template></a-table-column>
 <a-table-column title="请求上限" :width="130"><template #cell="{record}">{{quotaOf(record.scope,record.scopeId)?.requestLimit??'不限'}}</template></a-table-column>
 </template></a-table>
-<a-space style="margin-top:16px"><a-button :disabled="!usage.length" @click="window.open('/api/admin/model-usage/export')"><template #icon><icon-export/></template>导出 CSV</a-button></a-space>
+<a-space style="margin-top:16px"><a-button :disabled="!usage.length" @click="download('/admin/model-usage/export','model-usage.csv')"><template #icon><icon-export/></template>导出 CSV</a-button></a-space>
 </section>
 <section v-else-if="page==='devices'" class="content-panel">
 <h2>桌面设备</h2><p class="muted">设备在成员第一次同步可见文字时自动登记。撤销后该设备的下一次同步被拒绝，其他设备不受影响；成员停用或 SCIM 停用会撤销其全部设备。</p>
@@ -145,7 +145,7 @@ onMounted(async()=>{try{me.value=await api('/auth/me');await load()}catch{me.val
 </section>
 <section v-else-if="page==='audit'" class="content-panel"><h2>组织操作记录</h2><p class="muted">记录组织管理与协作操作，不展示成员私有会话正文。最近 100 条。</p>
 <div class="policy-row"><div><h3>审计链完整性</h3><p>每条记录与上一条哈希相连，改写或删除会在这里暴露</p></div><a-tag :color="integrity?.intact?'green':'red'">{{integrity?(integrity.intact?'连续 · '+integrity.events+' 条':'异常 · 断点 #'+integrity.brokenAt):'未校验'}}</a-tag></div>
-<div class="policy-row"><div><h3>导出审计链</h3><p>CSV 含 previous_hash 与 hash，可离线复算</p></div><a-button size="small" @click="window.open('/api/admin/audit/export')">导出 CSV</a-button></div>
+<div class="policy-row"><div><h3>导出审计链</h3><p>CSV 含 previous_hash 与 hash，可离线复算</p></div><a-button size="small" @click="download('/admin/audit/export','audit-chain.csv')">导出 CSV</a-button></div>
 <div class="policy-row"><div><h3>数据防护标记</h3><p>命中的可见文字快照整包拒绝、不落库，拒绝记录进审计</p></div><span class="muted">保留 {{dlp.retentionDays}} 天</span></div>
 <a-space wrap style="margin-bottom:16px"><a-tag v-for="t in dlp.terms" :key="t" closable :disabled="!owner" @close="dlp.terms=dlp.terms.filter(x=>x!==t)">{{t}}</a-tag><a-input v-if="owner" v-model="newTerm" size="small" style="width:200px" placeholder="添加标记后回车" @press-enter="addTerm"/><a-input-number v-if="owner" v-model="dlp.retentionDays" size="small" :min="1" :max="3650" style="width:130px"/><a-button v-if="owner" type="primary" size="small" @click="saveDlp">保存数据防护策略</a-button></a-space><a-table :data="audits" row-key="id" :bordered="false"><template #columns><a-table-column title="操作时间" :width="170"><template #cell="{record}">{{new Date(record.occurredAt).toLocaleString()}}</template></a-table-column><a-table-column title="操作人" :width="130"><template #cell="{record}">{{members.find(m=>m.id===record.actorId)?.displayName||'已移除成员'}}</template></a-table-column><a-table-column title="操作"><template #cell="{record}">{{auditLabel(record.action)}}</template></a-table-column><a-table-column title="对象 ID" data-index="targetId" ellipsis/></template></a-table></section>
 <section v-else class="content-panel"><h2>企业信息</h2><a-descriptions :column="1" bordered><a-descriptions-item label="企业名称">{{organization.name}}</a-descriptions-item><a-descriptions-item label="当前账号">{{me.email}}</a-descriptions-item><a-descriptions-item label="组织角色">{{roleLabel(me.role)}}</a-descriptions-item><a-descriptions-item label="登录方式">邮箱 / 管理员设置的登录用户名</a-descriptions-item><a-descriptions-item label="运行端">通过外置企业身份与协作插件接入 DSH</a-descriptions-item></a-descriptions></section>
