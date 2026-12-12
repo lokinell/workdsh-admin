@@ -1,0 +1,42 @@
+{
+  "app": "/Users/loki/Github/workdsh/apps/desktop/dist/mac-smoke/arm64/mac-arm64/WorkDSH.app",
+  "home": "/private/tmp/e2e7j",
+  "directory": "/private/tmp/workdsh-governance-daT7Oy",
+  "backend": "http://127.0.0.1:19490",
+  "checks": {
+    "enterpriseSessionOpened": true,
+    "customProviderCreated": true,
+    "companyModelReplied": true,
+    "outboxAcknowledged": true,
+    "visibleEntries": [
+      "user:正文同步验收 1797060613719",
+      "assistant:ok"
+    ],
+    "deviceRegistered": true,
+    "adminSeesVisibleText": true,
+    "adminVisibleText": [
+      "正文同步验收 1797060613719",
+      "ok",
+      "正文同步验收 1797060529251",
+      "ok",
+      "正文同步验收 1797060020109",
+      "ok"
+    ],
+    "gatewayUsage": [
+      {
+        "requests": 8,
+        "tokens": 210,
+        "unattributed": "MEMBER"
+      }
+    ],
+    "gatewayBilled": true,
+    "deviceRevokeStatus": true,
+    "deviceRevoked": true,
+    "revokedSyncRejected": true,
+    "postRevokeTextStored": false,
+    "memberAuthAfterDeviceRevoke": true,
+    "collaborationAfterDeviceRevoke": 200,
+    "origin": "http://127.0.0.1:54959"
+  },
+  "ok": true
+}

@@ -1,0 +1,29 @@
+{
+  "app": "/Users/loki/Github/workdsh/apps/desktop/dist/mac-smoke/arm64/mac-arm64/WorkDSH.app",
+  "directory": "/private/tmp/workdsh-package-gui-tbaqkN",
+  "checks": {
+    "connectionEntry": true,
+    "enterpriseRequiresInstallation": true,
+    "visibleLoadingTransition": true,
+    "personalOfficialUi": true,
+    "personalProjectsEntry": true,
+    "personalCollaborationInactive": true,
+    "pluginsPresent": true,
+    "installedThroughOfficialUi": true,
+    "settingsPresent": true,
+    "pluginConnectEntry": true,
+    "enterpriseLoginEnabled": true,
+    "enterpriseCollaborationActive": true,
+    "enterpriseLogout": true,
+    "enterprisePluginSurvivesRestart": true,
+    "backendRemembered": true,
+    "personalAfterLogout": true,
+    "uninstalledThroughOfficialUi": true,
+    "enterpriseDependencyRemoved": true,
+    "reinstalledThroughOfficialUi": true,
+    "bundledDshCommandVersion": "0.2.2-rc.5",
+    "officialCommandInspector": true,
+    "commandDestination": "/usr/local/bin/dsh"
+  },
+  "ok": true
+}

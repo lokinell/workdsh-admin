@@ -1,0 +1,38 @@
+{
+  "app": "/Users/loki/Github/workdsh/apps/desktop/dist/mac-smoke/arm64/mac-arm64/WorkDSH.app",
+  "home": "/private/tmp/workdsh-package-gui-i3RlW1/user-data",
+  "backend": "http://127.0.0.1:19490",
+  "checks": {
+    "enterpriseLoginEnabled": true,
+    "loginPageOpened": true,
+    "enterpriseSessionOpened": true,
+    "meBeforeRevoke": 200,
+    "member": "member-c@e2e.test",
+    "meBody": {
+      "id": "1c078924-31d6-4a9f-8d9d-8f830697b7e8",
+      "organizationId": "f57cb2dc-c96f-4504-84b7-3f6aa7800b24",
+      "deviceId": "cb3f3fc7-0e07-4464-a056-c5338be07085",
+      "backendUrl": "http://127.0.0.1:19490",
+      "role": "MEMBER",
+      "mustChangePassword": false,
+      "displayName": "C 成员",
+      "email": "member-c@e2e.test",
+      "organizationName": "WorkDSH 企业",
+      "desktop": true
+    },
+    "colleaguesBeforeRevoke": 200,
+    "colleaguesBeforeBody": "{\"ok\":true,\"value\":[{\"id\":\"1e2855e7-fd23-4c60-81c4-240fb696ea38\",\"displayName\":\"D 成员\",\"email\":\"member-d@e2e.test\"},{\"id\":\"2f034d22-fc3c-4a54-8e21-cf1f0b5f36a0\",\"displayName\":\"管理员\",\"email\":\"admin@e2e.t",
+    "memberId": "1c078924-31d6-4a9f-8d9d-8f830697b7e8",
+    "devicesBefore": 0,
+    "deviceId": null,
+    "deactivateStatus": 200,
+    "deactivateBody": "{\"id\":\"1c078924-31d6-4a9f-8d9d-8f830697b7e8\",\"email\":\"member-c@e2e.test\",\"displayName\":\"C 成员\",\"role\":\"MEMBER\",\"active\":false,\"mustChangePassword\":false,\"revision\":18}",
+    "meAfterRevoke": 401,
+    "colleaguesAfterRevoke": null,
+    "workspaceDroppedAfterRevoke": true,
+    "revocationDenied": true,
+    "deviceRegistration": false
+  },
+  "pageOrigin": "http://127.0.0.1:53495",
+  "ok": true
+}
