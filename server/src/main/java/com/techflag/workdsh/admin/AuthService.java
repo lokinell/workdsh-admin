@@ -69,14 +69,19 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
         }
         var u = users.get(0);
+        return issueSession(new Actor((String) u.get("id"), (String) u.get("org"),
+                (String) u.get("email"), (String) u.get("name"), (String) u.get("role"),
+                (Boolean) u.get("change")));
+    }
+
+    /** Mints a browser session for an already-verified identity (SSO login). */
+    Login issueSession(Actor actor) {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         db.update("insert into auth_sessions(token_hash,member_id,expires_at) values (?,?,?)",
-                sha256(token), u.get("id"), java.sql.Timestamp.from(Instant.now().plus(12, ChronoUnit.HOURS)));
-        return new Login(token, new Actor((String) u.get("id"), (String) u.get("org"),
-                (String) u.get("email"), (String) u.get("name"), (String) u.get("role"),
-                (Boolean) u.get("change")));
+                sha256(token), actor.id(), java.sql.Timestamp.from(Instant.now().plus(12, ChronoUnit.HOURS)));
+        return new Login(token, actor);
     }
 
     public Actor actor(String bearer) {

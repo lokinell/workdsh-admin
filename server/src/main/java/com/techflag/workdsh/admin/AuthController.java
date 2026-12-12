@@ -13,10 +13,12 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/auth")
 public class AuthController {
     private final AuthService auth;
+    private final OidcLogin oidc;
     private final boolean secureCookie;
     private final org.springframework.jdbc.core.JdbcTemplate db;
-    public AuthController(AuthService auth, org.springframework.jdbc.core.JdbcTemplate db, @Value("${workdsh.web.origin:http://127.0.0.1:18891}") String webOrigin) {
+    public AuthController(AuthService auth, OidcLogin oidc, org.springframework.jdbc.core.JdbcTemplate db, @Value("${workdsh.web.origin:http://127.0.0.1:18891}") String webOrigin) {
         this.auth = auth;
+        this.oidc = oidc;
         this.db = db;
         this.secureCookie = webOrigin.startsWith("https://");
     }
@@ -31,6 +33,19 @@ public class AuthController {
     @PostMapping("/browser-login")
     public AuthService.Actor browserLogin(@Valid @RequestBody Credentials credentials, HttpServletResponse response) {
         var login = auth.login(credentials.email(), credentials.password());
+        response.addHeader("Set-Cookie", cookie(login.token(), 43_200));
+        return login.member();
+    }
+    @GetMapping("/oidc/{organizationId}/start")
+    public org.springframework.http.ResponseEntity<Void> oidcStart(@PathVariable String organizationId) {
+        return org.springframework.http.ResponseEntity.status(HttpStatus.FOUND)
+                .header("Location", oidc.begin(organizationId))
+                .header("Cache-Control", "no-store").build();
+    }
+    @PostMapping("/oidc/{organizationId}/callback")
+    public AuthService.Actor oidcCallback(@PathVariable String organizationId, @RequestBody OidcLogin.Callback callback,
+                                          HttpServletResponse response) {
+        var login = oidc.finish(organizationId, callback);
         response.addHeader("Set-Cookie", cookie(login.token(), 43_200));
         return login.member();
     }
