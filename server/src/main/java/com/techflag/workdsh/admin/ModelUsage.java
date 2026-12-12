@@ -142,7 +142,25 @@ public class ModelUsage {
         } catch (org.springframework.dao.DuplicateKeyException duplicate) {
             return false;
         }
+        warn(organizationId, caller);
         return true;
+    }
+
+    /** Audits the first billed request that puts an exhausted-at-80% quota into warning range. */
+    private void warn(String organizationId, Caller caller) {
+        var quota = match(organizationId, caller);
+        if (quota == null) return;
+        boolean nearLimit = quota.requestLimit() != null && requests(organizationId, quota) * 5 >= quota.requestLimit() * 4
+                || quota.tokenLimit() != null && tokens(organizationId, quota) * 5 >= quota.tokenLimit() * 4;
+        if (!nearLimit) return;
+        String scope = quota.scope().toLowerCase(java.util.Locale.ROOT);
+        String target = UUID.nameUUIDFromBytes((organizationId + ":" + quota.scope() + ":" + quota.scopeId()
+                + ":" + quota.tokenLimit() + ":" + quota.requestLimit()).getBytes(StandardCharsets.UTF_8)).toString();
+        String action = "model.quota." + scope + ".warning";
+        if (db.queryForObject("select count(*) from audit_events where organization_id=? and action=? and target_id=?",
+                Integer.class, organizationId, action, target) == 0) {
+            audit.audit(gatewayActor(organizationId, caller), action, target);
+        }
     }
 
     private static Long integral(JsonNode node) {

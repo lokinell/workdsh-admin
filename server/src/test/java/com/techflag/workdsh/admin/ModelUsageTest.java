@@ -113,6 +113,26 @@ class ModelUsageTest {
     }
 
     @Test
+    void crossingEightyPercentOfABudgetIsAuditedOnce() {
+        var actor = owner();
+        String org = actor.organizationId();
+        String member = memberOf(org);
+        String project = project();
+        var caller = usage.caller(org, member, project);
+        usage.replace(actor, List.of(new ModelUsage.Quota("PROJECT", project, 100L, null, 0)));
+        String warnings = "select count(*) from audit_events where action='model.quota.project.warning' and actor_id=?";
+        usage.record(org, caller, "company", "m", "openai-completions", "req-" + UUID.randomUUID(),
+                json.valueToTree(Map.of("total_tokens", 79)));
+        assertEquals(0, db.queryForObject(warnings, Integer.class, member));
+        usage.record(org, caller, "company", "m", "openai-completions", "req-" + UUID.randomUUID(),
+                json.valueToTree(Map.of("total_tokens", 1)));
+        assertEquals(1, db.queryForObject(warnings, Integer.class, member));
+        usage.record(org, caller, "company", "m", "openai-completions", "req-" + UUID.randomUUID(),
+                json.valueToTree(Map.of("total_tokens", 1)));
+        assertEquals(1, db.queryForObject(warnings, Integer.class, member), "warning is raised once per quota, not per request");
+    }
+
+    @Test
     void adminSurfaceRequiresAdminRoleAndExportsCsv() throws Exception {
         var actor = owner();
         String bearer = "Bearer " + auth.login("usage-owner@example.test", "{{SECRET_8sk2nqvd}}").token();
