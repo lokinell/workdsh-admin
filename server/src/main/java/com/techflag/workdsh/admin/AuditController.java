@@ -51,10 +51,15 @@ public class AuditController {
         log.export(admin(bearer).organizationId(), response);
     }
 
+    /** Absent cutoff means the organization policy window, so retention expiry is one scheduled call. */
     @PostMapping("/audit/prune")
     public AuditLog.Prune prune(@RequestHeader(value="Authorization", required=false) String bearer,
-                                @RequestBody PruneRequest request) {
-        return log.prune(owner(bearer), request.before());
+                                @RequestBody(required=false) PruneRequest request) {
+        var actor = owner(bearer);
+        long before = request == null || request.before() == 0
+                ? System.currentTimeMillis() - dlp.read(actor.organizationId()).retentionDays() * 86_400_000L
+                : request.before();
+        return log.prune(actor, before);
     }
 
     @GetMapping("/extensions")

@@ -28,6 +28,7 @@ class AuditTrailTest {
     @Autowired JdbcTemplate db;
     @Autowired AuthService auth;
     @Autowired AuditLog log;
+    @Autowired DlpPolicies dlp;
 
     record Account(String id, String org, String bearer) {}
 
@@ -138,6 +139,24 @@ class AuditTrailTest {
         assertTrue(db.queryForObject("select count(*) from audit_retention_checkpoints where organization_id=?", Integer.class, o.org()) > 0);
         assertTrue(log.verify(o.org()).intact());
         assertTrue(db.queryForObject("select count(*) from audit_events where action='audit.retention.pruned' and organization_id=?", Integer.class, o.org()) > 0);
+    }
+
+    /** Scheduled cleanup posts no body: the organization policy window decides the cutoff. */
+    @Test
+    void pruneWithoutCutoffUsesThePolicyRetentionWindow() throws Exception {
+        var o = freshOwner();
+        String first = createMember(o);
+        long twoDaysAgo = System.currentTimeMillis() - 2L * 24 * 3600 * 1000;
+        db.update("update audit_events set occurred_at=? where organization_id=? and target_id=?", new java.sql.Timestamp(twoDaysAgo), o.org(), first);
+        db.update("update audit_chain set occurred_at=? where organization_id=? and target_id=?", twoDaysAgo, o.org(), first);
+        var policy = dlp.read(o.org());
+        dlp.update(new AuthService.Actor(o.id(), o.org(), "owner@example.test", "M", "OWNER", false), new DlpPolicies.Policy(policy.terms(), 1, policy.revision()));
+
+        var pruned = mvc.perform(post("/api/admin/audit/prune").header("Authorization", o.bearer())).andReturn().getResponse();
+        assertEquals(200, pruned.getStatus());
+        assertTrue(pruned.getContentAsString().contains("\"removed\":1"), pruned.getContentAsString());
+        assertEquals(0, db.queryForObject("select count(*) from audit_events where organization_id=? and target_id=?", Integer.class, o.org(), first));
+        assertTrue(log.verify(o.org()).intact());
     }
 
     @Test

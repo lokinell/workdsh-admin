@@ -7,6 +7,7 @@
 - `GET /api/admin/audit/integrity` → `{"events":12,"intact":true,"brokenAt":null}`，`brokenAt` 是第一条校验失败的 `sequence`。
 - `GET /api/admin/audit/export` → `audit-chain.csv`（`sequence,occurred_at,actor_id,action,target_id,event_id,previous_hash,hash`），`Cache-Control: no-store`，可离线复算。
 - `POST /api/admin/audit/prune` body `{"before":<毫秒时间戳>}`，仅 OWNER。删除该时间点之前的事件，并把被截断处的 `sequence`/`hash` 写入 `audit_retention_checkpoints`，随后记录一条 `audit.retention.pruned`。清理不会让校验失效，也不会无声消失。
+- 不带 body（或 `before:0`）时按当前 DLP 策略的 `retentionDays` 计算截断点，因此到期清理只需定时 `POST /api/admin/audit/prune` 一次，不需要外部再算时间戳。
 
 所有审计写入都经过 `AuditLog.record`。DLP 拒绝之类的“请求本身被回滚”的事件走 `recordRefused`（REQUIRES_NEW），否则回滚会把证据一起丢掉。
 
