@@ -15,11 +15,13 @@ public class AuthController {
     private final AuthService auth;
     private final OidcLogin oidc;
     private final boolean secureCookie;
+    private final String webOrigin;
     private final org.springframework.jdbc.core.JdbcTemplate db;
     public AuthController(AuthService auth, OidcLogin oidc, org.springframework.jdbc.core.JdbcTemplate db, @Value("${workdsh.web.origin:http://127.0.0.1:18891}") String webOrigin) {
         this.auth = auth;
         this.oidc = oidc;
         this.db = db;
+        this.webOrigin = webOrigin;
         this.secureCookie = webOrigin.startsWith("https://");
     }
 
@@ -37,15 +39,45 @@ public class AuthController {
         return login.member();
     }
     @GetMapping("/oidc/{organizationId}/start")
-    public org.springframework.http.ResponseEntity<Void> oidcStart(@PathVariable String organizationId) {
+    public org.springframework.http.ResponseEntity<Void> oidcStart(@PathVariable String organizationId,
+                                                                   @RequestParam(value = "desktopRedirect", required = false) String desktopRedirect) {
         return org.springframework.http.ResponseEntity.status(HttpStatus.FOUND)
-                .header("Location", oidc.begin(organizationId))
+                .header("Location", oidc.begin(organizationId, desktopRedirect))
                 .header("Cache-Control", "no-store").build();
+    }
+
+    /** The browser lands here after the IdP; a desktop flow then continues on its loopback listener. */
+    @GetMapping("/oidc/{organizationId}/callback")
+    public org.springframework.http.ResponseEntity<Void> oidcCallbackGet(@PathVariable String organizationId,
+                                                                        @RequestParam(required = false) String code,
+                                                                        @RequestParam(required = false) String state,
+                                                                        HttpServletResponse response) {
+        var completed = oidc.complete(organizationId, new OidcLogin.Callback(code, state));
+        response.addHeader("Set-Cookie", cookie(completed.login().token(), 43_200));
+        String target = completed.desktopRedirect() == null
+                ? webOrigin.replaceAll("/+$", "")
+                : completed.desktopRedirect() + "?handoff=" + java.net.URLEncoder.encode(completed.handoff(), java.nio.charset.StandardCharsets.UTF_8);
+        return org.springframework.http.ResponseEntity.status(HttpStatus.FOUND)
+                .header("Location", target)
+                .header("Cache-Control", "no-store").build();
+    }
+
+    /** Exchanges a one-time desktop handoff for a bearer session; never carries it in a URL. */
+    @PostMapping("/oidc/{organizationId}/handoff")
+    public AuthService.Login oidcHandoff(@PathVariable String organizationId,
+                                         @RequestBody OidcLogin.Handoff input) {
+        return oidc.handoff(organizationId, input == null ? null : input.handoff());
+    }
+
+    /** Public SSO discovery for a backend URL that has no organization context yet. */
+    @GetMapping("/sso")
+    public OidcLogin.Status sso() {
+        return oidc.status();
     }
     @PostMapping("/oidc/{organizationId}/callback")
     public AuthService.Actor oidcCallback(@PathVariable String organizationId, @RequestBody OidcLogin.Callback callback,
                                           HttpServletResponse response) {
-        var login = oidc.finish(organizationId, callback);
+        var login = oidc.complete(organizationId, callback).login();
         response.addHeader("Set-Cookie", cookie(login.token(), 43_200));
         return login.member();
     }

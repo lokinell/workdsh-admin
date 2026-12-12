@@ -248,4 +248,65 @@ class OidcScimTest {
         assertEquals(1, (Integer) com.jayway.jsonpath.JsonPath.read(filtered, "$.totalResults"));
         mvc.perform(get("/scim/v2/Groups").header("Authorization", scim)).andExpect(status().isOk());
     }
+
+    @Test
+    void desktopSsoRedirectsToTheLoopbackAndExchangesAOneTimeHandoff() throws Exception {
+        provider(issuer, "{}");
+        emailForToken = "desktop-" + UUID.randomUUID() + "@sso.test";
+        member(emailForToken, false);
+
+        var start = mvc.perform(get("/api/auth/oidc/" + org + "/start").param("desktopRedirect", "http://127.0.0.1:45678/callback"))
+                .andExpect(status().isFound()).andReturn().getResponse();
+        String location = start.getHeader("Location");
+        String redirect = java.net.URLDecoder.decode(location.replaceAll(".*[?&]redirect_uri=([^&]+).*", "$1"), StandardCharsets.UTF_8);
+        assertEquals("http://127.0.0.1:18891/api/auth/oidc/" + org + "/callback", redirect);
+        String state = java.net.URLDecoder.decode(location.split("state=")[1].split("&")[0], StandardCharsets.UTF_8);
+        nonceForToken = java.net.URLDecoder.decode(location.split("nonce=")[1].split("&")[0], StandardCharsets.UTF_8);
+
+        var callback = mvc.perform(get("/api/auth/oidc/" + org + "/callback").param("code", "code-desktop").param("state", state))
+                .andExpect(status().isFound()).andReturn().getResponse();
+        assertTrue(callback.getHeader("Set-Cookie").contains("HttpOnly"));
+        String target = callback.getHeader("Location");
+        assertTrue(target.startsWith("http://127.0.0.1:45678/callback?handoff="));
+        String handoff = target.substring(target.indexOf("handoff=") + 8);
+
+        var exchange = mvc.perform(post("/api/auth/oidc/" + org + "/handoff").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"handoff\":\"" + handoff + "\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String token = com.jayway.jsonpath.JsonPath.read(exchange, "$.token");
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+
+        // One-time only, and never valid for another organization.
+        mvc.perform(post("/api/auth/oidc/" + org + "/handoff").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"handoff\":\"" + handoff + "\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/oidc/" + UUID.randomUUID() + "/handoff").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"handoff\":\"" + handoff + "\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void desktopSsoRefusesNonLoopbackRedirectsAndExpiredHandoffs() throws Exception {
+        provider(issuer, "{}");
+        for (String redirect : List.of("https://127.0.0.1:45678/callback", "http://localhost:45678/callback",
+                "http://127.0.0.1:45678/other", "http://127.0.0.1:80/callback", "http://127.0.0.1:45678/callback?x=1")) {
+            mvc.perform(get("/api/auth/oidc/" + org + "/start").param("desktopRedirect", redirect))
+                    .andExpect(status().isBadRequest());
+        }
+        member("expired-" + UUID.randomUUID() + "@sso.test", false);
+        db.update("insert into oidc_login_handoffs(handoff_hash,organization_id,member_id,expires_at) values (?,?,?,?)",
+                OidcLogin.sha256("expired-handoff-value-123456"), org, "member-x", System.currentTimeMillis() - 1);
+        mvc.perform(post("/api/auth/oidc/" + org + "/handoff").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"handoff\":\"expired-handoff-value-123456\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void ssoStatusReportsTheSingleConfiguredOrganization() throws Exception {
+        provider(issuer, "{}");
+        var body = mvc.perform(get("/api/auth/sso")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertEquals(true, com.jayway.jsonpath.JsonPath.read(body, "$.available"));
+        assertEquals(org, com.jayway.jsonpath.JsonPath.read(body, "$.organizationId"));
+    }
 }
