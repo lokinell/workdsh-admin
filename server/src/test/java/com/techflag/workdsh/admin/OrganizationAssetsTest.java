@@ -95,4 +95,23 @@ class OrganizationAssetsTest {
                     .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
         }
     }
+
+    @Test
+    void replacingContentRequiresTheCurrentRevision() throws Exception {
+        String owner = login("assets-owner@example.test");
+        String created = upload(owner, "spec.txt", "v1");
+        String id = com.jayway.jsonpath.JsonPath.read(created, "$.id");
+        String body = "{\"id\":\"" + id + "\",\"expectedRevision\":1,\"name\":\"spec.txt\",\"mediaType\":\"text/plain\",\"base64\":\""
+                + Base64.getEncoder().encodeToString("v2".getBytes(StandardCharsets.UTF_8)) + "\"}";
+        var replaced = mvc.perform(post("/api/member/assets").header("Authorization", owner)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(2, (Integer) com.jayway.jsonpath.JsonPath.read(replaced, "$.revision"));
+        mvc.perform(post("/api/member/assets").header("Authorization", owner)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/member/assets").header("Authorization", owner)
+                        .contentType(MediaType.APPLICATION_JSON).content(body.replace(id, UUID.randomUUID().toString())))
+                .andExpect(status().isNotFound());
+    }
 }

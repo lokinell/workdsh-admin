@@ -33,7 +33,7 @@ public class OrganizationAssetsController {
     }
 
     public record Summary(String id, String name, String mediaType, long size, String sha256, String createdBy, long revision, long updatedAt) {}
-    public record Upload(String name, String mediaType, String base64) {}
+    public record Upload(String name, String mediaType, String base64, String id, Long expectedRevision) {}
     public record Content(String id, String name, String mediaType, String base64, long revision) {}
 
     private AuthService.Actor member(String bearer) {
@@ -67,11 +67,23 @@ public class OrganizationAssetsController {
         }
         if (bytes.length == 0 || bytes.length > MAX_BYTES) throw bad("Asset exceeds the 5 MiB limit");
         long now = System.currentTimeMillis();
+        String sha = sha256(bytes);
+        if (input.id() != null && !input.id().isBlank()) {
+            if (input.expectedRevision() == null) throw bad("expectedRevision is required to replace an asset");
+            var creator = db.queryForList("select created_by from organization_assets where id=? and organization_id=? and deleted_at=0",
+                    String.class, input.id(), actor.organizationId());
+            if (creator.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Asset not found");
+            int updated = db.update("update organization_assets set name=?,media_type=?,size_bytes=?,sha256=?,content_base64=?,revision=revision+1,updated_at=? where id=? and organization_id=? and deleted_at=0 and revision=?",
+                    name, mediaType, bytes.length, sha, input.base64(), now, input.id(), actor.organizationId(), input.expectedRevision());
+            if (updated != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "Asset was changed or does not exist");
+            audit.audit(actor, "organization.asset.updated", input.id());
+            return new Summary(input.id(), name, mediaType, bytes.length, sha, creator.get(0), input.expectedRevision() + 1, now);
+        }
         String id = UUID.randomUUID().toString();
         db.update("insert into organization_assets(id,organization_id,name,media_type,size_bytes,sha256,content_base64,created_by,revision,created_at,updated_at,deleted_at) values (?,?,?,?,?,?,?,?,1,?,?,0)",
-                id, actor.organizationId(), name, mediaType, bytes.length, sha256(bytes), input.base64(), actor.id(), now, now);
+                id, actor.organizationId(), name, mediaType, bytes.length, sha, input.base64(), actor.id(), now, now);
         audit.audit(actor, "organization.asset.uploaded", id);
-        return new Summary(id, name, mediaType, bytes.length, sha256(bytes), actor.id(), 1, now);
+        return new Summary(id, name, mediaType, bytes.length, sha, actor.id(), 1, now);
     }
 
     @GetMapping("/{id}")
