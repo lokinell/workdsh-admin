@@ -94,6 +94,10 @@ class DesktopDevicesTest {
 
         ingest(a, session, "device-A", 403); // the revoked device cannot even append to an existing session
         ingest(a, "session-" + UUID.randomUUID(), "device-A", 403); // nor start a new one
+        assertEquals(403, mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/member/visible-sessions")
+                .header("Authorization", a.bearer()).param("sessionId", session).param("deviceId", "device-A")).andReturn().getResponse().getStatus());
+        assertEquals(403, mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/member/visible-sessions")
+                .header("Authorization", a.bearer()).param("sessionId", session).param("deviceId", "device-A")).andReturn().getResponse().getStatus());
         assertEquals(1, db.queryForObject("select count(*) from member_desktop_body_sessions where member_id=?", Integer.class, a.id()));
         ingest(a, "session-" + UUID.randomUUID(), "device-B", 200); // other devices are unaffected
     }

@@ -97,10 +97,14 @@ public class DesktopVisibleSessions {
         db.update("insert into member_desktop_body_receipts(organization_id,member_id,client_session_id,request_id,revision,payload_hash,record_count) values (?,?,?,?,?,?,?)",a.organizationId(),a.id(),payload.sessionId(),payload.requestId(),payload.revision(),hash,count);
         return receipt(new Stored(s.device(),s.serverId(),payload.revision(),count,0),payload.sessionId());
     }
-    public Receipt status(String bearer,String deviceId,String sessionId){var a=actor(bearer);identifier(deviceId);identifier(sessionId);var s=find(a,sessionId,false);if(s==null)throw error(HttpStatus.NOT_FOUND,"Desktop body session not found");device(s,deviceId);return receipt(s,sessionId);}
+    public Receipt status(String bearer,String deviceId,String sessionId){
+        var a=actor(bearer);identifier(deviceId);identifier(sessionId);var s=find(a,sessionId,false);if(s==null)throw error(HttpStatus.NOT_FOUND,"Desktop body session not found");device(s,deviceId);
+        // A revoked device must not refresh either, otherwise it keeps reading text after the admin cut it off.
+        devices.require(a.organizationId(),a.id(),deviceId);return receipt(s,sessionId);}
     @Transactional
     public Receipt delete(String bearer,String deviceId,String sessionId){
         var a=mutationActor(bearer);identifier(deviceId);identifier(sessionId);var s=find(a,sessionId,true);if(s==null)throw error(HttpStatus.NOT_FOUND,"Desktop body session not found");device(s,deviceId);
+        devices.require(a.organizationId(),a.id(),deviceId);
         if(s.deletedAt()==0){db.update("delete from member_desktop_body_records where organization_id=? and member_id=? and client_session_id=?",a.organizationId(),a.id(),sessionId);db.update("update member_desktop_body_sessions set record_count=0,deleted_at=? where organization_id=? and member_id=? and client_session_id=?",System.currentTimeMillis(),a.organizationId(),a.id(),sessionId);}
         return receipt(new Stored(s.device(),s.serverId(),s.revision(),0,1),sessionId);
     }
