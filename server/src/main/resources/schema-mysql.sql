@@ -109,6 +109,15 @@ create table if not exists organization_policies (
  foreign key (organization_id) references organizations(id)
 );
 
+-- When enabled, the model gateway refuses any model outside allowed_models.
+create table if not exists organization_model_policies (
+ organization_id varchar(36) primary key,
+ allowed_models text not null,
+ enabled boolean not null default false,
+ revision bigint not null default 1,
+ foreign key (organization_id) references organizations(id)
+);
+
 create table if not exists member_secrets (
  organization_id varchar(36) not null,
  member_id varchar(36) not null,
