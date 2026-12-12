@@ -3,9 +3,9 @@ import java.net.URI;import java.net.http.*;import java.time.Duration;import java
 import org.springframework.web.bind.annotation.*;import org.springframework.jdbc.core.JdbcTemplate;import org.springframework.http.HttpStatus;import org.springframework.http.ResponseEntity;import org.springframework.web.server.ResponseStatusException;import org.springframework.transaction.annotation.Transactional;import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 @RestController public class ModelGateway {
  private final JdbcTemplate db;private final AuthService auth;private final MemberController audit;private final com.fasterxml.jackson.databind.ObjectMapper json;
- private final MemberSecrets secrets; private final SpringAiModelClient springAi; private final ModelProviders providers;
+ private final MemberSecrets secrets; private final SpringAiModelClient springAi; private final ModelProviders providers; private final ModelUsage usage;
  private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NEVER).build();
- public ModelGateway(JdbcTemplate db,AuthService auth,MemberController audit,com.fasterxml.jackson.databind.ObjectMapper json,SpringAiModelClient springAi,ModelProviders providers,MemberSecrets secrets){this.secrets=secrets;this.providers=providers;this.springAi=springAi;this.db=db;this.auth=auth;this.audit=audit;this.json=json;}
+ public ModelGateway(JdbcTemplate db,AuthService auth,MemberController audit,com.fasterxml.jackson.databind.ObjectMapper json,SpringAiModelClient springAi,ModelProviders providers,MemberSecrets secrets,ModelUsage usage){this.secrets=secrets;this.providers=providers;this.springAi=springAi;this.usage=usage;this.db=db;this.auth=auth;this.audit=audit;this.json=json;}
  public record Config(boolean hasAccessKey){} public record Update(String accessKey){}
  static String hash(String key){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8)));}catch(Exception e){throw new IllegalStateException(e);}}
  @GetMapping("/api/admin/model-gateway") public Config read(@RequestHeader("Authorization")String bearer){var a=auth.actor(bearer);auth.requireReady(a);auth.requireAdmin(a);return new Config(!db.queryForList("select organization_id from organization_model_gateway where organization_id=?",String.class,a.organizationId()).isEmpty());}
@@ -22,17 +22,22 @@ import org.springframework.web.bind.annotation.*;import org.springframework.jdbc
  @GetMapping("/api/model-gateway/v1/models") public java.util.Map<String,Object> catalog(@RequestHeader(value="Authorization",required=false)String bearer,@RequestHeader(value="x-api-key",required=false)String key){var route=authorize(bearer,key);return java.util.Map.of("object","list","data",providers.catalog(route.org()));}
  record Route(String org){}
  Route authorize(String authorization,String apiKey){String token=authorization!=null&&authorization.startsWith("Bearer ")?authorization.substring(7):apiKey;if(token==null||token.length()<32||token.length()>512)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid internal API key");return db.query("select organization_id from organization_model_gateway where access_hash=?",(r,n)->new Route(r.getString(1)),hash(token)).stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid internal API key"));}
- @PostMapping(value={"/api/model-gateway/v1/messages","/api/model-gateway/v1/chat/completions"}) public ResponseEntity<StreamingResponseBody> forward(jakarta.servlet.http.HttpServletRequest request,@RequestHeader(value="Authorization",required=false)String authorization,@RequestHeader(value="x-api-key",required=false)String apiKey,@RequestBody byte[] body){
+ @PostMapping(value={"/api/model-gateway/v1/messages","/api/model-gateway/v1/chat/completions"}) public ResponseEntity<StreamingResponseBody> forward(jakarta.servlet.http.HttpServletRequest request,@RequestHeader(value="Authorization",required=false)String authorization,@RequestHeader(value="x-api-key",required=false)String apiKey,@RequestHeader(value="X-WorkDSH-Member",required=false)String memberHeader,@RequestHeader(value="X-WorkDSH-Project",required=false)String projectHeader,@RequestHeader(value="Idempotency-Key",required=false)String requestKey,@RequestBody byte[] body){
  var route=authorize(authorization,apiKey);boolean messages=request.getRequestURI().endsWith("/messages");if(body.length>4*1024*1024)throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
- ModelProviders.Resolved connection;try{var input=json.readTree(body);if(!input.hasNonNull("model")||!input.get("model").isTextual())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Model ID required");connection=providers.resolve(route.org(),input.get("model").asText(),messages?"anthropic-messages":"openai-completions");}catch(ResponseStatusException e){throw e;}catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid JSON request");}
+ if(requestKey!=null&&!requestKey.matches("[A-Za-z0-9_.:-]{1,128}"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid Idempotency-Key");
+ ModelProviders.Resolved connection;String model;try{var input=json.readTree(body);if(!input.hasNonNull("model")||!input.get("model").isTextual())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Model ID required");model=input.get("model").asText();connection=providers.resolve(route.org(),model,messages?"anthropic-messages":"openai-completions");}catch(ResponseStatusException e){throw e;}catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid JSON request");}
+ var caller=usage.caller(route.org(),memberHeader,projectHeader);usage.enforce(route.org(),caller,null);
+ if(requestKey!=null&&db.queryForList("select id from model_gateway_usage where organization_id=? and request_key=?",String.class,route.org(),requestKey).size()>0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Request key was already billed");
 
  if(!messages) {
   try {
    boolean streaming=json.readTree(body).path("stream").asBoolean(false);
    if(!streaming) {
     byte[] result=json.writeValueAsBytes(springAi.complete(connection.baseUrl(),connection.apiKey(),body));
+    usage.record(route.org(),caller,connection.provider(),model,"openai-completions",requestKey,usage.usageOf(result));
     return ResponseEntity.ok().header("Cache-Control","no-store").header("Content-Type","application/json").body(out->out.write(result));
    }
+   usage.record(route.org(),caller,connection.provider(),model,"openai-completions",requestKey,null);
    var chunks=springAi.stream(connection.baseUrl(),connection.apiKey(),body);
    StreamingResponseBody response=out->{
     try(var iterator=chunks.toStream()) {
@@ -48,10 +53,12 @@ import org.springframework.web.bind.annotation.*;import org.springframework.jdbc
  try {
   if (!json.readTree(body).path("stream").asBoolean(false)) {
    byte[] result=json.writeValueAsBytes(springAi.completeMessages(connection.baseUrl(),connection.apiKey(),request.getHeader("anthropic-version"),body));
+   usage.record(route.org(),caller,connection.provider(),model,"anthropic-messages",requestKey,usage.usageOf(result));
    return ResponseEntity.ok().header("Cache-Control","no-store").header("Content-Type","application/json").body(out->out.write(result));
   }
  } catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Model provider request failed");}
  // Preserve native Anthropic SSE events; Spring AI aggregates and filters these events.
+ usage.record(route.org(),caller,connection.provider(),model,messages?"anthropic-messages":"openai-completions",requestKey,null);
  try{URI base=URI.create(connection.baseUrl());String path=base.getPath().replaceAll("/$","");if(messages&&base.getHost().equals("api.deepseek.com")&&path.isEmpty())path="/anthropic";if(!path.endsWith("/v1"))path+="/v1";URI target=new URI(base.getScheme(),null,base.getHost(),base.getPort(),path+(messages?"/messages":"/chat/completions"),null,null);var q=HttpRequest.newBuilder(target).timeout(Duration.ofMinutes(5)).header("Content-Type","application/json");if(messages){q.header("x-api-key",connection.apiKey());q.header("anthropic-version",request.getHeader("anthropic-version")==null?"2023-06-01":request.getHeader("anthropic-version"));}else q.header("Authorization","Bearer "+connection.apiKey());var reply=client.send(q.POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(),HttpResponse.BodyHandlers.ofInputStream());if(reply.statusCode()<200||reply.statusCode()>=300){reply.body().close();throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Model provider rejected request");}StreamingResponseBody stream=out->{try(var in=reply.body()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1){out.write(buffer,0,n);out.flush();}}};return ResponseEntity.ok().header("Cache-Control","no-store").header("Content-Type",reply.headers().firstValue("Content-Type").orElse("application/json")).body(stream);}catch(ResponseStatusException e){throw e;}catch(Exception e){if(e instanceof InterruptedException)Thread.currentThread().interrupt();throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Model provider connection failed");}
  }
 }
