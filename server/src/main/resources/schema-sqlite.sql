@@ -166,3 +166,58 @@ create table if not exists member_desktop_body_receipts (
  unique (organization_id,member_id,client_session_id,revision),
  foreign key (organization_id,member_id,client_session_id) references member_desktop_body_sessions(organization_id,member_id,client_session_id)
 );
+
+create table if not exists extension_idempotency (
+ organization_id varchar(36) not null,
+ member_id varchar(36) not null,
+ plugin varchar(64) not null,
+ operation varchar(64) not null,
+ idempotency_key varchar(128) not null,
+ request_hash varchar(64) not null,
+ response_json text not null,
+ created_at bigint not null,
+ primary key (organization_id,member_id,plugin,operation,idempotency_key)
+);
+
+create table if not exists model_usage_quotas (
+ organization_id varchar(36) not null,
+ scope varchar(16) not null,
+ scope_id varchar(128) not null,
+ token_limit bigint,
+ request_limit bigint,
+ revision bigint not null default 1,
+ primary key (organization_id,scope,scope_id)
+);
+create table if not exists model_gateway_usage (
+ id varchar(36) primary key,
+ organization_id varchar(36) not null,
+ member_id varchar(36),
+ project varchar(64) not null,
+ provider varchar(64) not null,
+ model varchar(128) not null,
+ protocol varchar(32) not null,
+ request_key varchar(128),
+ prompt_tokens bigint,
+ completion_tokens bigint,
+ total_tokens bigint,
+ metric_source varchar(16) not null,
+ occurred_at bigint not null,
+ unique (organization_id,request_key)
+);
+
+create table if not exists organization_identity_providers (
+ organization_id varchar(36) primary key references organizations(id),
+ issuer varchar(512) not null,
+ client_id varchar(256) not null,
+ client_secret text not null,
+ scim_token_hash varchar(64) not null,
+ group_role_mappings text not null,
+ revision bigint not null default 1
+);
+create table if not exists oidc_login_states (
+ state_hash varchar(64) primary key,
+ organization_id varchar(36) not null,
+ redirect_uri varchar(512) not null,
+ nonce varchar(128) not null,
+ expires_at bigint not null
+);
