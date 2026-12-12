@@ -75,7 +75,7 @@
 - `PATCH /api/admin/devices/{memberId}/{deviceId}`，body `{"name":"..."}`，给设备起名（1–64 个非控制字符），审计 `device.renamed`。
 - `POST /api/admin/devices/{memberId}/{deviceId}/revoke` 撤销该设备，审计 `device.revoked`。
 
-撤销后该逻辑设备的任何 `POST` 都返回 403，既有正文会话保留但不能再追加；其他设备不受影响。管理员停用成员或 SCIM `active=false` / 删除用户时，该成员的全部设备一并撤销。撤销记录不自动恢复：需要成员改用新的 `deviceId` 重新登记。
+撤销后该逻辑设备的任何 `POST`、`GET`（刷新回执）和 `DELETE` 都返回 403，既有正文会话保留但不能再读也不能再追加；其他设备不受影响。管理员停用成员或 SCIM `active=false` / 删除用户时，该成员的全部设备一并撤销。撤销记录不自动恢复：需要成员改用新的 `deviceId` 重新登记。
 
 ## 存储与管理员只读审计
 
