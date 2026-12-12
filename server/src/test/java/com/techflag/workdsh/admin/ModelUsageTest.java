@@ -36,6 +36,38 @@ class ModelUsageTest {
 
     private static String project() { return "p-" + UUID.randomUUID(); }
 
+    @Test
+    void memberUsageSeesOnlyOwnRowsAndKeepsUnknownMetricsUnknown() throws Exception {
+        var owner = owner();
+        String org = owner.organizationId();
+        String mine = memberOf(org);
+        String other = memberOf(org);
+        var actor = new AuthService.Actor(mine, org, mine + "@example.test", "Cost owner", "MEMBER", false);
+        String key = "member-" + UUID.randomUUID();
+        assertEquals(mine, usage.caller(org, mine, key).memberId());
+        usage.record(org, usage.caller(org, mine, key), "company", "m", "openai-completions", "req-" + UUID.randomUUID(),
+                json.valueToTree(Map.of("total_tokens", 7)));
+        usage.record(org, usage.caller(org, mine, key), "company", "m", "openai-completions", "req-" + UUID.randomUUID(), null);
+        usage.record(org, usage.caller(org, other, key), "company", "m", "openai-completions", "req-" + UUID.randomUUID(),
+                json.valueToTree(Map.of("total_tokens", 99)));
+        var view = usage.member(actor);
+        assertEquals(2, view.requests());
+        assertEquals(7L, view.tokens());
+        assertEquals(1, view.unknownTokenRequests());
+
+        db.update("insert into model_usage_quotas(organization_id,scope,scope_id,token_limit,request_limit,revision) values (?,?,?,?,?,2)",
+                org, "MEMBER", mine, 100L, 10L);
+        var quota = usage.member(actor);
+        assertEquals("MEMBER", quota.quotaScope());
+        assertEquals(100L, quota.tokenLimit());
+
+        String token = auth.login(mine + "@example.test", "{{SECRET_8sk2nqvd}}").token();
+        var body = mvc.perform(get("/api/member/model-usage").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(2, (Integer) com.jayway.jsonpath.JsonPath.read(body, "$.requests"));
+        mvc.perform(get("/api/admin/model-usage").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+    }
+
     private String memberOf(String org) {
         String id = UUID.randomUUID().toString();
         db.update("insert into members(id,organization_id,email,display_name,role,password_hash,must_change_password,active,revision) values (?,?,?,?,?,?,false,true,1)",

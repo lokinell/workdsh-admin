@@ -47,6 +47,10 @@ public class ModelUsage {
     public record Usage(String scope, String scopeId, String label, long requests,
                         Long tokens, Long unknownTokenRequests) {}
 
+    /** A member's own usage plus the effective quota; unknown token metrics stay null. */
+    public record MemberUsage(long requests, Long tokens, long unknownTokenRequests,
+                              String quotaScope, Long tokenLimit, Long requestLimit, Long quotaRevision) {}
+
     /** Identity a gateway key request is billed to: the member and project named by the caller. */
     public record Caller(String memberId, String project) {}
 
@@ -206,6 +210,21 @@ public class ModelUsage {
         result.addAll(grouped(actor.organizationId(), "MEMBER"));
         result.addAll(grouped(actor.organizationId(), "PROJECT"));
         return result;
+    }
+
+    /** Member-facing view: only the caller's own attribution, never the organization summary. */
+    public MemberUsage member(AuthService.Actor actor) {
+        var row = db.query("select count(*),coalesce(sum(case when metric_source='REPORTED' then total_tokens else 0 end),0),"
+                        + "sum(case when metric_source='UNKNOWN' then 1 else 0 end) from model_gateway_usage where organization_id=? and member_id=?",
+                (rs, n) -> new long[]{rs.getLong(1), rs.getLong(2), rs.getLong(3)},
+                actor.organizationId(), actor.id()).stream().findFirst().orElse(new long[]{0, 0, 0});
+        long requests = row[0];
+        long unknown = row[2];
+        Long tokens = requests > 0 && unknown == requests ? null : row[1];
+        var quota = match(actor.organizationId(), new Caller(actor.id(), null));
+        return new MemberUsage(requests, tokens, unknown,
+                quota == null ? null : quota.scope(), quota == null ? null : quota.tokenLimit(),
+                quota == null ? null : quota.requestLimit(), quota == null ? null : quota.revision());
     }
 
     private List<Usage> grouped(String organizationId, String scope) {
