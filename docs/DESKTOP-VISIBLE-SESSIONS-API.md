@@ -8,7 +8,7 @@
 
 `POST`、`GET`、`DELETE /api/member/visible-sessions` 都要求原始请求中显式的 `Authorization: Bearer <member-token>`。仅 Cookie、仅 `X-WorkDSH-Service-Key` 或模型内部 Key 不授权本接口。每次重新检查登录未过期、成员有效及已完成首次改密。成员只能操作自身正文会话，管理员读取仍走现有只读管理 API。
 
-归属键为服务器推导的组织/成员加客户端 `sessionId`。首次提交固定该会话的 `deviceId`，同一成员的其他逻辑设备不能接管。另一成员可以使用相同本地 ID，得到独立的服务器会话。设备 ID 是逻辑写者绑定，不是硬件证明；持有同一成员有效 Bearer 的客户端仍可自报相同逻辑设备 ID。
+归属键为服务器推导的组织/成员加客户端 `sessionId`。首次提交固定该会话的 `deviceId`，同一成员的其他逻辑设备不能接管。另一成员可以使用相同本地 ID，得到独立的服务器会话。设备 ID 是逻辑写者绑定，不是硬件证明；持有同一成员有效 Bearer 的客户端仍可自报相同逻辑设备 ID。撤销针对的是这个逻辑 ID，无法证明请求来自哪台硬件。
 
 ## 提交与重试
 
@@ -66,6 +66,16 @@
 - 每条 text UTF-8 最多 64 KiB，快照 text UTF-8 合计最多 256 KiB。
 
 超过限制返回 413，绝不截断正文；客户端必须保留本地内容并显示同步失败。空 entries、字段/ID/序列/文本错误、已识别凭据返回 400；无效登录 401，首次改密未完成 403，非 JSON 内容类型 415。
+
+## 设备登记与撤销
+
+每次被接受的提交都会登记该成员的这个逻辑设备（`member_desktop_devices`），记录首登记时间与最近活跃时间；同一个 `deviceId` 重试不会重复登记。管理员接口：
+
+- `GET /api/admin/devices` 列出本组织设备：成员、`deviceId`、显示名、首次登记、最近活跃、是否已撤销。
+- `PATCH /api/admin/devices/{memberId}/{deviceId}`，body `{"name":"..."}`，给设备起名（1–64 个非控制字符），审计 `device.renamed`。
+- `POST /api/admin/devices/{memberId}/{deviceId}/revoke` 撤销该设备，审计 `device.revoked`。
+
+撤销后该逻辑设备的任何 `POST` 都返回 403，既有正文会话保留但不能再追加；其他设备不受影响。管理员停用成员或 SCIM `active=false` / 删除用户时，该成员的全部设备一并撤销。撤销记录不自动恢复：需要成员改用新的 `deviceId` 重新登记。
 
 ## 存储与管理员只读审计
 

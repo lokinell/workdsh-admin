@@ -42,13 +42,16 @@ public class ScimController {
     private final AuthService auth;
     private final MemberController audit;
     private final OidcLogin oidc;
+    private final DesktopDevices devices;
 
-    public ScimController(JdbcTemplate db, ObjectMapper json, AuthService auth, MemberController audit, OidcLogin oidc) {
+    public ScimController(JdbcTemplate db, ObjectMapper json, AuthService auth, MemberController audit, OidcLogin oidc,
+                          DesktopDevices devices) {
         this.db = db;
         this.json = json;
         this.auth = auth;
         this.audit = audit;
         this.oidc = oidc;
+        this.devices = devices;
     }
 
     private String organization(String bearer) {
@@ -182,6 +185,7 @@ public class ScimController {
             db.update("update members set active=?,revision=revision+1 where id=? and organization_id=?", active, id, org);
             if (!active) {
                 db.update("delete from auth_sessions where member_id=?", id);
+                devices.revokeAll(org, id);
                 audit.audit(serviceActor(org), "member.scim.deactivated", id);
             } else {
                 audit.audit(serviceActor(org), "member.scim.reactivated", id);
@@ -202,6 +206,7 @@ public class ScimController {
         }
         db.update("update members set active=false,revision=revision+1 where id=? and organization_id=?", id, org);
         db.update("delete from auth_sessions where member_id=?", id);
+        devices.revokeAll(org, id);
         audit.audit(serviceActor(org), "member.scim.deleted", id);
     }
 

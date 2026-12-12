@@ -22,8 +22,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class MemberController {
     private final JdbcTemplate db;
     private final AuthService auth;
+    private final DesktopDevices devices;
 
-    public MemberController(JdbcTemplate db, AuthService auth) { this.db = db; this.auth = auth; }
+    public MemberController(JdbcTemplate db, AuthService auth, DesktopDevices devices) {
+        this.db = db;
+        this.auth = auth;
+        this.devices = devices;
+    }
 
     public record Member(String id, String email, String displayName, String role, boolean active,
                          boolean mustChangePassword, int revision) {}
@@ -100,6 +105,7 @@ public class MemberController {
         if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "Member changed; refresh first");
         if (!active) {
             db.update("delete from auth_sessions where member_id=?", id);
+            devices.revokeAll(actor.organizationId(), id);
         }
         audit(actor, active ? "member.updated" : "member.disabled", id);
         return member(actor.organizationId(), id);
